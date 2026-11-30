@@ -78,8 +78,10 @@ def generate_output_filename(
         output_dir: 출력 디렉토리
 
     Returns:
-        출력 파일 경로
+        출력 파일 경로 (출력 디렉토리는 없으면 상위까지 만들어 둔다 —
+        배포판 출력은 바탕화면\\NOAH 문서라 사람이 지웠거나 첫 문서일 수 있다)
     """
+    output_dir.mkdir(parents=True, exist_ok=True)
     today = datetime.now().strftime("%y%m%d")
     customer_name_safe = sanitize_filename(customer_name)
     order_no_safe = sanitize_filename(order_no)

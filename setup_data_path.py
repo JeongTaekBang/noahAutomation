@@ -19,6 +19,7 @@ Usage:
     python setup_data_path.py            # 미설정이면 OneDrive 탐색 → 확인 → ini 기록
     python setup_data_path.py --print    # 현재 경로 한 줄 출력 (메뉴 머리말용, 묻지 않음)
     python setup_data_path.py --change   # 현재 경로가 있어도 다시 지정
+    python setup_data_path.py --migrate-output  # 설치.bat 전용 — 예전 ini의 출력을 바탕화면으로
 
 종료 코드: 0 = 데이터 파일 확정, 1 = 지정 안 됨 (사용자 취소 · 입력 없음)
 
@@ -42,12 +43,11 @@ UNSET = "(미설정)"
 
 # === 현재 설정 ==============================================================
 
-def configured_file() -> Path | None:
-    """config.py가 결론 내린 데이터 파일 — 실제로 존재할 때만
+def _config_probe():
+    """config.py를 패키지 임포트 없이 단독 로드 (실패하면 None)
 
     user_settings.py(개발 PC) → ini(배포판) 우선순위는 config.py가 정한다.
     여기서 다시 계산하지 않고 그 결론을 읽는다 (noah_gui.effective_data_file과 같은 방식).
-    ini가 낡은 경로를 가리키면(공유 폴더를 옮긴 경우) None — 다시 찾게 된다.
     """
     config_path = APP_DIR / "po_generator" / "config.py"
     if not config_path.exists():
@@ -58,10 +58,27 @@ def configured_file() -> Path | None:
             return None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        path = Path(module.NOAH_SO_PO_DN_FILE)
+        return module
     except Exception:
         return None
+
+
+def configured_file() -> Path | None:
+    """config.py가 결론 내린 데이터 파일 — 실제로 존재할 때만
+
+    ini가 낡은 경로를 가리키면(공유 폴더를 옮긴 경우) None — 다시 찾게 된다.
+    """
+    module = _config_probe()
+    if module is None:
+        return None
+    path = Path(module.NOAH_SO_PO_DN_FILE)
     return path if path.is_file() else None
+
+
+def configured_output_dir() -> Path | None:
+    """만든 문서가 쌓이는 폴더 (문서 종류별 하위 폴더의 부모) — 메뉴 머리말용"""
+    module = _config_probe()
+    return Path(module.OUTPUT_DIR).parent if module is not None else None
 
 
 # === 입력 해석 / 검증 =======================================================
@@ -189,11 +206,24 @@ def main(argv: list[str] | None = None) -> int:
                       help="현재 경로 한 줄 출력 (묻지 않음)")
     mode.add_argument('--change', action='store_true',
                       help="현재 경로가 있어도 다시 지정")
+    mode.add_argument('--migrate-output', action='store_true',
+                      help="설치.bat 전용 — 예전 판의 출력(공유 폴더)을 바탕화면\\NOAH 문서로")
     args = parser.parse_args(argv)
 
     if args.print_only:
         current = configured_file()
+        output = configured_output_dir()
         print(f"  데이터 파일: {current if current else UNSET}")
+        print(f"  저장 폴더:   {output if output else UNSET}")
+        return 0
+
+    if args.migrate_output:
+        import noah_gui  # 지연 임포트 (위 모듈 docstring 참조)
+
+        moved = noah_gui.migrate_output_dir()
+        if moved is not None:
+            print(f"  만든 문서는 이제 여기에 저장됩니다: {moved}")
+            print("  (예전에 공유 폴더에 만든 문서는 그대로 남아 있습니다)")
         return 0
 
     if not args.change and configured_file() is not None:

@@ -169,3 +169,14 @@ class TestGenerateOutputFilename:
 
         # 한글이 그대로 유지됨
         assert "한글고객명" in result.name
+
+    def test_creates_missing_output_dir_with_parents(self, tmp_path):
+        """기준 폴더(바탕화면\\NOAH 문서)가 없어도 첫 문서가 저장될 자리를 만든다
+
+        배포판 출력은 사람이 지울 수 있는 바탕화면 폴더다. 예전엔 한 단계만 만들어
+        기준 폴더가 없으면 FileNotFoundError, 월합 거래명세표 경로는 아예 안 만들었다.
+        """
+        output_dir = tmp_path / "NOAH 문서" / "generated_ts"
+        result = generate_output_filename("월합", "DND-2026-0001", "고객", output_dir)
+        assert output_dir.is_dir()
+        assert result.parent == output_dir

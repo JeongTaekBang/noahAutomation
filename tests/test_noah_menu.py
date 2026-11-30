@@ -307,6 +307,91 @@ def test_main_exit_code_reflects_result(monkeypatch, tmp_path):
     assert setup_data_path.main([]) == 1
 
 
+def test_main_print_shows_output_folder(monkeypatch, capsys, tmp_path):
+    """메뉴 머리말에 저장 폴더 — 동료가 만든 문서를 어디서 찾는지 매번 보인다"""
+    monkeypatch.setattr(setup_data_path, "configured_file", lambda: None)
+    monkeypatch.setattr(setup_data_path, "configured_output_dir", lambda: tmp_path / "NOAH 문서")
+    assert setup_data_path.main(["--print"]) == 0
+    assert f"저장 폴더:   {tmp_path / 'NOAH 문서'}" in capsys.readouterr().out
+
+
+def test_configured_output_dir_matches_config_on_dev_pc():
+    from po_generator import config
+
+    assert setup_data_path.configured_output_dir() == Path(config.OUTPUT_DIR).parent
+
+
+# === 출력 폴더 = 각자 바탕화면 (2026-11-30) ==================================
+# 동료 PC에서 공유 폴더 po_history 쓰기가 Permission denied — 데이터는 공유 폴더에서 읽기만,
+# 만든 문서는 바탕화면\NOAH 문서. 예전 ini는 설치.bat이 --migrate-output으로 옮긴다.
+
+@pytest.fixture
+def ini_env(monkeypatch, tmp_path):
+    """noah_gui의 ini와 바탕화면을 임시 폴더로"""
+    ini = tmp_path / "noah_config.ini"
+    desktop = tmp_path / "desktop"
+    monkeypatch.setattr(noah_gui, "INI_FILE", ini)
+    monkeypatch.setattr(noah_gui, "desktop_dir", lambda: desktop)
+    return ini, desktop / noah_gui.OUTPUT_FOLDER_NAME
+
+
+def _write_ini(ini: Path, **paths: str) -> None:
+    lines = ["[paths]"] + [f"{k} = {v}" for k, v in paths.items()]
+    ini.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def test_write_ini_sends_output_to_desktop_not_data_folder(ini_env, tmp_path):
+    ini, out = ini_env
+    noah_gui.write_ini(tmp_path / "shared")
+    values = noah_gui.read_ini()
+    assert values["data_folder"] == str(tmp_path / "shared")
+    assert values["output_base_dir"] == str(out)
+
+
+def test_migrate_moves_legacy_output_off_shared_folder(ini_env, tmp_path):
+    """예전 판 ini: 출력 = 데이터 폴더(공유) → 바탕화면으로, 데이터 폴더는 그대로"""
+    ini, out = ini_env
+    shared = tmp_path / "shared"
+    _write_ini(ini, data_folder=str(shared), output_base_dir=str(shared) + "\\")  # 표기만 다른 같은 경로
+    assert noah_gui.migrate_output_dir() == out
+    values = noah_gui.read_ini()
+    assert values["data_folder"] == str(shared)
+    assert values["output_base_dir"] == str(out)
+    assert noah_gui.migrate_output_dir() is None  # 두 번째 설치는 손대지 않는다
+
+
+def test_migrate_keeps_custom_output(ini_env, tmp_path):
+    ini, _ = ini_env
+    _write_ini(ini, data_folder=str(tmp_path / "shared"), output_base_dir=str(tmp_path / "mine"))
+    before = ini.read_text(encoding="utf-8")
+    assert noah_gui.migrate_output_dir() is None
+    assert ini.read_text(encoding="utf-8") == before
+
+
+def test_migrate_without_ini_does_nothing(ini_env):
+    """처음 설치 — 데이터 파일을 아직 안 정했다. 첫 실행 마법사가 새 규칙으로 쓴다"""
+    ini, _ = ini_env
+    assert noah_gui.migrate_output_dir() is None
+    assert not ini.exists()
+
+
+def test_main_migrate_output_reports_new_place(ini_env, tmp_path, capsys):
+    ini, out = ini_env
+    _write_ini(ini, data_folder=str(tmp_path), output_base_dir=str(tmp_path))
+    assert setup_data_path.main(["--migrate-output"]) == 0
+    assert str(out) in capsys.readouterr().out
+
+
+def test_installer_migrates_output_and_names_the_folder():
+    """설치.bat이 --migrate-output을 부르고, 안내문의 폴더 이름이 실제 이름과 같다"""
+    import inspect
+
+    build = _load_build_module()
+    source = inspect.getsource(build.create_launchers)
+    assert "setup_data_path.py\" --migrate-output" in source
+    assert build.OUTPUT_FOLDER_NAME == noah_gui.OUTPUT_FOLDER_NAME
+
+
 def test_configured_file_matches_config_on_dev_pc():
     """개발 PC: user_settings.py가 정한 파일 = config.py 결론 (있을 때만 경로를 준다)"""
     from po_generator import config

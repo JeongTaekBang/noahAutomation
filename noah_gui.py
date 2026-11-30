@@ -182,20 +182,74 @@ def read_ini() -> dict[str, str]:
     return {k: v.strip() for k, v in parser.items('paths') if v.strip()}
 
 
-def write_ini(data_folder: Path) -> None:
-    """데이터 폴더를 ini에 기록
+# 만든 문서가 쌓이는 곳 — 각자 바탕화면의 이 폴더 (아래 write_ini 참조)
+OUTPUT_FOLDER_NAME = "NOAH 문서"
 
-    출력·이력도 같은 공유 폴더에 쌓아 여러 사람의 발주 이력이 합쳐지게 한다
-    (중복 발주 감지가 전사 기준으로 동작하려면 이력이 한곳에 모여야 한다).
+
+def desktop_dir() -> Path:
+    """바탕화면 폴더
+
+    회사 PC는 바탕화면이 OneDrive로 리디렉션(KFM)돼 있어 `%USERPROFILE%\\Desktop`이
+    실제 바탕화면이 아니다 — 셸에 물어 리디렉션을 따라간다 (배포판 바로가기와 같은 이유).
+    """
+    import ctypes
+
+    csidl_desktopdirectory = 0x0010
+    buf = ctypes.create_unicode_buffer(260)
+    if ctypes.windll.shell32.SHGetFolderPathW(None, csidl_desktopdirectory, None, 0, buf) == 0 \
+            and buf.value:
+        return Path(buf.value)
+    return Path.home() / "Desktop"
+
+
+def default_output_dir() -> Path:
+    """배포판의 출력 폴더 — 바탕화면\\NOAH 문서"""
+    return desktop_dir() / OUTPUT_FOLDER_NAME
+
+
+def write_ini(data_folder: Path) -> None:
+    """데이터 폴더를 ini에 기록 — 출력(문서·발주 이력)은 각자 바탕화면\\NOAH 문서
+
+    데이터 파일은 공유 폴더에서 **읽기만** 하고, 만든 문서는 각자 자기 공간에 쓴다.
+    예전에는 출력도 공유 폴더(= 데이터 폴더)에 써서 발주 이력을 한곳에 모았는데
+    (전사 중복 발주 감지), 2026-11-30 동료 PC에서 발주서는 써졌는데 `po_history`만
+    Permission denied로 실패했다. 공유 폴더는 PC마다 쓰기 상태가 갈릴 수 있어, 읽기
+    권한만 있으면 되게 바꿨다. 잃는 것도 없었다 — 개발 PC는 이력을 프로젝트 폴더에
+    따로 쌓고 있어 '전사 중복 감지'는 처음부터 동작하지 않았다.
     """
     parser = configparser.ConfigParser(interpolation=None)
     parser['paths'] = {
         'data_folder': str(data_folder),
-        'output_base_dir': str(data_folder),
+        'output_base_dir': str(default_output_dir()),
     }
     with INI_FILE.open('w', encoding='utf-8') as f:
         f.write("# NOAH 문서 생성기 설정 — GUI의 [변경] 버튼으로 수정하는 것을 권장합니다.\n")
         parser.write(f)
+
+
+def _same_path(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+
+
+def migrate_output_dir() -> Path | None:
+    """예전 판의 ini(출력 = 데이터 폴더 = 공유 폴더)를 바탕화면 출력으로 옮긴다
+
+    설치.bat이 업데이트 때 부른다 — 설치는 ini를 보존하므로(데이터 파일을 다시 묻지
+    않으려고) 그냥 두면 예전 출력 경로가 계속 쓰인다. 예전 write_ini는 늘 출력을
+    데이터 폴더와 같게 썼으므로, 같으면 예전 기본값이고 다르면 누가 따로 정한 것이다.
+
+    Returns:
+        옮겼으면 새 출력 폴더, 손댈 것이 없으면 None
+    """
+    values = read_ini()
+    data_folder = values.get('data_folder')
+    if not data_folder:
+        return None  # 아직 데이터 파일을 안 정했다 — 첫 실행 마법사가 새 규칙으로 쓴다
+    current = values.get('output_base_dir')
+    if current and not _same_path(current, data_folder):
+        return None  # 따로 정한 출력 (이미 옮긴 것 포함) — 건드리지 않는다
+    write_ini(Path(data_folder))
+    return default_output_dir()
 
 
 def effective_data_file() -> Path | None:

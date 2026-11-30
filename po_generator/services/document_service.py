@@ -277,7 +277,7 @@ class DocumentService:
             )
 
         # 4. 출력 디렉토리 생성
-        OUTPUT_DIR.mkdir(exist_ok=True)
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 5. 파일명 생성
         customer_name = order_data.get_value('customer_name', 'Unknown')
@@ -367,7 +367,7 @@ class DocumentService:
                 return DocumentResult.not_found_result(doc_id)
 
         # 출력 디렉토리 생성
-        TS_OUTPUT_DIR.mkdir(exist_ok=True)
+        TS_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 파일명 생성
         customer_name = order_data.get_value('customer_name', 'Unknown')
@@ -439,7 +439,7 @@ class DocumentService:
             return DocumentResult.not_found_result(so_id)
 
         # 출력 디렉토리 생성
-        PI_OUTPUT_DIR.mkdir(exist_ok=True)
+        PI_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 파일명 생성
         customer_name = order_data.get_value('customer_name', 'Unknown')
@@ -517,7 +517,7 @@ class DocumentService:
             return DocumentResult.file_error_result(order_no=dn_id, error_message=hs_error)
 
         # 출력 디렉토리 생성
-        CI_OUTPUT_DIR.mkdir(exist_ok=True)
+        CI_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 파일명 생성
         output_file = generate_output_filename("CI", dn_id, customer_name, CI_OUTPUT_DIR)
@@ -598,7 +598,7 @@ class DocumentService:
         if hs_error:
             return DocumentResult.file_error_result(order_no=dn_id, error_message=hs_error)
 
-        COO_OUTPUT_DIR.mkdir(exist_ok=True)
+        COO_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         output_file = generate_output_filename("COO", dn_id, customer_name, COO_OUTPUT_DIR)
 
         if not validate_output_path(output_file, COO_OUTPUT_DIR):
@@ -728,7 +728,7 @@ class DocumentService:
             return refused
 
         # 출력 디렉토리 생성
-        FI_OUTPUT_DIR.mkdir(exist_ok=True)
+        FI_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 파일명 생성: FI_{DN_ID}_{NO-XXXX}_… — PO 분리 시엔 Customer PO까지 붙인다
         customer_name = order_data.get_value('customer_name', 'Unknown')
@@ -850,7 +850,7 @@ class DocumentService:
         # 입력 표기(소문자·공백)가 아니라 시트에 적힌 번호를 찍는다
         number = invoice_numbers(items).iloc[0]
 
-        FI_OUTPUT_DIR.mkdir(exist_ok=True)
+        FI_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 파일명: FI_{INV}_{NO-XXXX}[_{Customer PO}]_… — Customer PO는 하나일 때만
         customer_name = order_data.get_value('customer_name', 'Unknown')
@@ -910,7 +910,7 @@ class DocumentService:
                 )
 
         # 출력 디렉토리 생성
-        FI_OUTPUT_DIR.mkdir(exist_ok=True)
+        FI_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # 파일명 생성: FI_{Customer PO}_{NO-XXXX}_… (복수 DN 통합이라 NO가 여럿일 수 있다)
         customer_name = order_data.get_value('customer_name', 'Unknown')
@@ -956,7 +956,7 @@ class DocumentService:
         if hs_error:
             return DocumentResult.file_error_result(order_no=dn_id, error_message=hs_error)
 
-        PL_OUTPUT_DIR.mkdir(exist_ok=True)
+        PL_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         output_file = generate_output_filename("PL", dn_id, customer_name, PL_OUTPUT_DIR)
 
@@ -1022,7 +1022,7 @@ class DocumentService:
         if order_data is None:
             return DocumentResult.not_found_result(so_id)
 
-        OC_OUTPUT_DIR.mkdir(exist_ok=True)
+        OC_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         customer_name = order_data.get_value('customer_name', 'Unknown')
         output_file = generate_output_filename("OC", so_id, customer_name, OC_OUTPUT_DIR)

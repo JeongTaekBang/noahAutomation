@@ -161,6 +161,7 @@ AX orderbook (RCK AX 오더북을 IR + Item transaction으로 — AX Sales Order
 - `user_settings.py` — User-specific paths (DATA_FOLDER, OUTPUT_BASE_DIR), supplier info (git-ignored, copy from `user_settings.example.py`)
 - `local_config.bat` — Local Python/conda path for batch wrapper (git-ignored)
 - `noah_config.ini` — 배포판 경로 설정 (git-ignored, GUI 마법사가 생성). 우선순위는 `user_settings.py` → ini → 기본값이며, **user_settings.py에 이름이 있으면 값이 `None`이어도 그것이 최종값**이다 (`OUTPUT_BASE_DIR = None`을 ini가 덮어쓰면 개발 PC 출력 위치가 조용히 바뀌므로)
+  - **배포판 출력(`output_base_dir`)은 각자 바탕화면 `NOAH 문서`** (`noah_gui.write_ini` — 데이터 파일은 공유 폴더에서 읽기만). 예전엔 출력도 공유 폴더(= 데이터 폴더)였는데 2026-11-30 동료 PC에서 발주서는 써지고 `po_history`만 Permission denied — 공유 폴더 쓰기 상태는 PC마다 갈린다. 노린 '전사 중복 발주 감지'도 개발 PC가 이력을 프로젝트 폴더에 쌓아 처음부터 동작하지 않았다. 예전 ini(출력 = 데이터 폴더)는 업데이트 때 `설치.bat`이 `setup_data_path.py --migrate-output`으로 옮긴다(설치는 ini를 보존한다). 출력 폴더는 `cli_common.generate_output_filename`이 상위까지 만든다 — 사람이 바탕화면 폴더를 지워도 첫 문서가 실패하지 않게
 
 ## Key Files
 

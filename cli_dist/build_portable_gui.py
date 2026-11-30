@@ -176,6 +176,11 @@ SHORTCUTS = {
     "NOAH 문서 생성기 (창).lnk": "NOAH 문서생성기.vbs",
 }
 
+# 만든 문서가 쌓이는 바탕화면 폴더 이름 — 안내문(설치 메시지·README)용.
+# 실제 경로는 noah_gui.write_ini가 정한다 (noah_gui.OUTPUT_FOLDER_NAME과 같아야 한다 — tests가 대조).
+# 여기서 noah_gui를 임포트하지 않는 건 이 모듈 최상위를 가볍게 두려는 것 (tkinter).
+OUTPUT_FOLDER_NAME = "NOAH 문서"
+
 # 예전 판이 만들던 바로가기 — 설치·제거 때 같이 지운다. 업데이트(설치.bat 재실행)는
 # SHORTCUTS만 다시 만들므로, 이름이 바뀐 옛 아이콘은 지우지 않으면 바탕화면에 남아
 # 같은 메뉴를 가리키는 아이콘이 둘이 된다.
@@ -365,6 +370,10 @@ if %ERRORLEVEL% GEQ 8 (
     exit /b 1
 )
 
+rem 예전 판은 만든 문서를 공유 폴더에 썼다 — ini는 보존되므로 여기서 바탕화면\\NOAH 문서로 옮긴다
+rem (처음 설치면 ini가 없어 아무것도 안 한다. 실패해도 설치는 계속)
+"%TARGET%\\python\\python.exe" -B "%TARGET%\\setup_data_path.py" --migrate-output
+
 "%TARGET%\\python\\python.exe" -B "%TARGET%\\_make_shortcut.py" create
 if %ERRORLEVEL% NEQ 0 (
     echo  [경고] 바탕화면 바로가기를 만들지 못했습니다.
@@ -376,6 +385,7 @@ echo  설치가 끝났습니다.
 echo  바탕화면에 아이콘 2개가 생겼습니다:
 echo    [NOAH 문서 생성기]       번호를 골라 쓰는 메뉴 - 국내/해외 문서 8종 (기본)
 echo    [NOAH 문서 생성기 (창)]  창(GUI) - 문서 8종 + 납기현황 회신 + DN 출고기록
+echo  만든 문서는 바탕화면의 [{OUTPUT_FOLDER_NAME}] 폴더에 저장됩니다.
 echo.
 pause
 ''')
@@ -400,6 +410,14 @@ pause
     [해외]  3 Proforma Invoice   4 Final Invoice   5 Order Confirmation
             6 Commercial Invoice   7 Packing List   8 원산지증명서(COO)
     [P] 데이터 파일 경로 변경   [0] 종료
+
+[만든 문서는 어디에?]
+  바탕화면의 [{OUTPUT_FOLDER_NAME}] 폴더에 문서 종류별로 저장됩니다.
+    generated_po = 발주서, generated_ts = 거래명세표, generated_fi = Final Invoice …
+  저장 폴더는 메뉴 화면 맨 위에도 표시됩니다.
+  데이터 파일(NOAH_SO_PO_DN.xlsx)은 공유 폴더에서 읽기만 하므로 읽기 권한이면 충분합니다.
+  ※ 예전 판은 공유 폴더에 저장했습니다. 업데이트하면 저장 위치가 바뀌고,
+     예전에 만든 문서는 공유 폴더에 그대로 남아 있습니다.
 
 [준비물]
   - Excel 데스크톱 (문서 생성에 Excel을 사용합니다)
