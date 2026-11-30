@@ -162,7 +162,7 @@ def resolve_hs_code(
 
     Args:
         os_name: `SO_해외.OS name` (Noah NA / SA / SR / MS / Electric Spares)
-        model_number: `SO_해외.Model number`
+        model_number: SO_해외 모델 번호 (`Model code` — 2026-11-17 전엔 `Model number`)
         item_name: 품목명 (DN의 `Item`)
 
     Returns:

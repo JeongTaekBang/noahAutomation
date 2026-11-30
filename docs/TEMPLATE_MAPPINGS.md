@@ -75,7 +75,7 @@ F(단가)·H(세액)는 본문 기준으로는 과폭이지만 상단 공급자 
 
 | 열 | 필드명 | 설명 |
 |----|--------|------|
-| A | Item name | 품목명 |
+| A | Item name | **모델 번호 + Item name** (`SO_해외.Model code`, 없으면 Item name만) |
 | E | Quantity | 수량 |
 | G | Unit Price | 단가 (sales_unit_price) |
 | I | Amount | 금액 (수량 × 단가) |
@@ -87,7 +87,7 @@ F(단가)·H(세액)는 본문 기준으로는 과폭이지만 상단 공급자 
 ## CI — Commercial Invoice (`templates/commercial_invoice.xlsx`)
 
 **생성기**: `ci_generator.py` (xlwings)
-**데이터 소스**: DN_해외 + Customer_해외 + SO_해외 (Model number·OS name 보강)
+**데이터 소스**: DN_해외 + Customer_해외 + SO_해외 (모델 번호·OS name 보강)
 
 > PI와 동일한 셀 구조이나, 데이터 소스가 DN_해외이며 아래 차이점이 있습니다.
 
@@ -133,8 +133,8 @@ number로 재정렬하므로 열로 붙여야 코드가 행을 따라간다.
 | G5 | L/C No | **Incoterms** |
 | I5 | L/C Date | **Payment Terms** |
 | H열 (아이템 행) | — | 각 행에 currency 표시 |
-| A열 품목명 | Item name | **Model number + Item name** |
-| 아이템 정렬 | — | Model number 오름차순 |
+| A열 품목명 | Item name | **모델 번호 + Item name** |
+| 아이템 정렬 | — | 모델 번호 오름차순 |
 | Total E열 | — | SUM(Qty) |
 | Total F열 | — | "EA" |
 
@@ -167,7 +167,7 @@ number로 재정렬하므로 열로 붙여야 코드가 행을 따라간다.
 
 | 열 | 필드명 | 설명 |
 |----|--------|------|
-| A | Item name | **Model number + Item name** (SO_해외에서 Model number 보강) |
+| A | Item name | **모델 번호 + Item name** (SO_해외에서 보강) |
 | E | Quantity | 수량 |
 | G | Unit Price | 단가 (unit_price → sales_unit_price fallback) |
 | **H** | **Currency** | 통화 (각 행에 표시) |
@@ -182,11 +182,14 @@ number로 재정렬하므로 열로 붙여야 코드가 행을 따라간다.
 | H | Currency |
 | I | SUM(Amount) |
 
-### SO 라인 보강 로직 (Model number / Model code / OS name)
-- `DocumentService._enrich_from_so_lines()` — SO_해외에서 **SO_ID + Line item 복합키**로 Model number·Model code(AX Project number)·OS name 조회
+### SO 라인 보강 로직 (모델 번호 / OS name)
+- `DocumentService._enrich_from_so_lines()` — SO_해외에서 **SO_ID + Line item 복합키**로 모델 번호·OS name 조회
+- 모델 번호 열은 `SO_해외.Model code` — 2026-11-17에 `Model number`에서 이름이 바뀌었다. 읽는 곳(보강·정렬·앞붙임·COO·HS)은
+  전부 `'model'` 별칭으로 찾는다 — 열 이름을 박아 두면 이름이 바뀔 때 그곳만 조용히 빠진다(11/20~11/30 OC 실측,
+  `tests/test_model_code.py`가 생성기 소스를 감시). `AX Project number`는 모델 번호 자리에 쓰지 않는다
 - DN에 여러 SO_ID가 섞여 있어도 모든 아이템을 매칭
-- 품목명: `"{Model number} {Item name}"` (Model number 없으면 Item name만)
-- 아이템을 Model number 오름차순으로 정렬
+- 품목명: `"{모델 번호} {Item name}"` (모델 번호 없으면 Item name만)
+- 아이템을 모델 번호 오름차순으로 정렬 (`utils.sort_by_model` — CI·PL 공통)
 
 ### Weight 보강 로직 (PL 전용)
 - `DocumentService._enrich_with_weight()` — PO_해외의 Model + 옵션을 Weight 시트와 매칭하여 Net Weight(단위중량) 자동 조회
@@ -205,7 +208,7 @@ number로 재정렬하므로 열로 붙여야 코드가 행을 따라간다.
 ## PL — Packing List (`templates/packing_list.xlsx`)
 
 **생성기**: `pl_generator.py` (xlwings)
-**데이터 소스**: DN_해외 + Customer_해외 + SO_해외 (Model number/Model code 보강) + Weight 시트
+**데이터 소스**: DN_해외 + Customer_해외 + SO_해외 (모델 번호·OS name 보강) + Weight 시트
 
 > CI와 동일한 헤더 구조이나, 아이템 열이 다릅니다 (단가/금액 대신 Weight/CBM).
 > 라인별 HS CODE도 CI와 **같은 규칙**으로 만들어진다 — 위 CI 절의 표 참조.
@@ -239,7 +242,7 @@ number로 재정렬하므로 열로 붙여야 코드가 행을 따라간다.
 
 | 열 | 필드명 | 설명 |
 |----|--------|------|
-| A | Item name | **Model number + Item name** (CI와 동일 보강 로직) |
+| A | Item name | **모델 번호 + Item name** (CI와 동일 보강 로직) |
 | E | Customer PO | 고객 PO No. |
 | F | Quantity | 수량 |
 | G | Net Weight | KG/PC — **PO_해외 Model+옵션 → Weight 시트 자동 조회** |
@@ -354,7 +357,7 @@ DN_ID 내에 복수 RCK PO가 포함된 경우, `create_fi.py`가 자동 감지�
 
 | 열 | 필드명 | 설명 |
 |----|--------|------|
-| A (A:D 병합) | Description | **Model number + Item name** (Model number 없으면 Item name만) |
+| A (A:D 병합) | Description | **모델 번호 + Item name** (`SO_해외.Model code`, 없으면 Item name만 — `build_item_description`. 메뉴 5번 화면도 같은 줄을 찍는다) |
 | E | Qty | 수량 |
 | F | Unit Price | 단가 |
 | G | Currency | 통화 |
@@ -408,7 +411,7 @@ Total 위치(D28)를 먼저 확인한다.
 |----|--------|------|
 | A | No. | 1부터 순번 (정렬이 끝난 뒤 매긴다) |
 | B | Customer PO | 업체 발주번호 — CI의 PO No.와 같다. SO 라인 번호는 고객 PO 라인과 달라 찍지 않는다 (`DNO-2026-0020`: 한 PO를 SO 5개로 받아 'Line 1'이 다섯 번 나왔다) |
-| C | Item No. | Model number (고객 품번 — 텍스트 서식, 앞 0 보존) |
+| C | Item No. | 모델 번호 (`SO_해외.Model code` — 텍스트 서식, 앞 0 보존) |
 | D | Model No. / Description | Item (품목명) |
 | E | HS Code | 일반 = `DEFAULT_HS_CODE` / SECTORIEL = 고객 코드 사다리 (`hs_code.py`) |
 | F | Qty | 수량 (못 읽으면 생성을 멈춘다 — 추정 수량을 찍지 않는다) |

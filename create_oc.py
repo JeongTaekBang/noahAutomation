@@ -54,6 +54,7 @@ from po_generator.mailer import (
     create_document_mail,
     find_recipient_overseas_for_order,
 )
+from po_generator.oc_generator import build_item_description
 from po_generator.services import DocumentService, GenerationStatus
 
 logger = logging.getLogger(__name__)
@@ -202,10 +203,11 @@ def generate_oc(so_id: str, mail_opts: MailOptions | None = None) -> bool:
     if payment_terms:
         print(f"  Payment Terms: {payment_terms}")
 
+    # 품목은 문서와 같은 줄로 찍는다 — 모델 번호(SO_해외 Model code)가 품목명 앞에 붙는다
     if order_data.is_multi_item:
         print(f"  [다중 아이템] {order_data.item_count}개 아이템 발견")
         for idx, (_, item) in enumerate(order_data.items_df.iterrows()):
-            item_name = get_value(item, 'item_name', 'N/A')
+            item_name = build_item_description(item) or 'N/A'
             item_qty = get_value(item, 'item_qty', 'N/A')
             unit_price = get_value(item, 'sales_unit_price', 0)
             exw_noah = get_value(item, 'exw_noah', '')
@@ -217,8 +219,7 @@ def generate_oc(so_id: str, mail_opts: MailOptions | None = None) -> bool:
             except (ValueError, TypeError):
                 print(f"    {idx + 1}. {item_name} x {item_qty}")
     else:
-        item_name = order_data.get_value('item_name', 'N/A')
-        print(f"  품목: {item_name}")
+        print(f"  품목: {build_item_description(order_data.first_item) or 'N/A'}")
 
     # 3. 문서 생성
     result = service.generate_oc(so_id)

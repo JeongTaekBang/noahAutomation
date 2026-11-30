@@ -149,7 +149,7 @@ def build_coo_lines(items_df: pd.DataFrame) -> list[CooLine]:
     """DN 아이템 → 표 줄 (운임 제외, Customer PO → SO → Line 순, 1부터 순번)
 
     Args:
-        items_df: DN 아이템 (Model number 보강 + `_hs_code` 열이 붙은 상태)
+        items_df: DN 아이템 (모델 번호 보강 + `_hs_code` 열이 붙은 상태)
 
     Returns:
         CooLine 목록 — 비어 있으면 실을 물품이 없는 DN이다

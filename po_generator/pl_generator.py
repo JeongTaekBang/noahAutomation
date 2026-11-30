@@ -22,7 +22,7 @@ import xlwings as xw
 
 from po_generator.config import PL_TEMPLATE_FILE
 from po_generator.hs_code import HS_COLUMN
-from po_generator.utils import get_value, to_text
+from po_generator.utils import get_value, sort_by_model, to_text
 from po_generator.excel_helpers import (
     XlConstants,
     assert_hs_template,
@@ -203,14 +203,8 @@ def _fill_items(
     if items_df is None:
         items_df = pd.DataFrame([order_data])
 
-    # Model number 기준 오름차순 정렬
-    model_col = None
-    for alias in ('Model number', 'Model', 'model'):
-        if alias in items_df.columns:
-            model_col = alias
-            break
-    if model_col:
-        items_df = items_df.sort_values(by=model_col, ascending=True, na_position='last').reset_index(drop=True)
+    # 모델 번호 오름차순 — CI와 같은 함수 (같이 첨부되는 두 서류의 줄 순서가 같게)
+    items_df = sort_by_model(items_df)
 
     num_items = len(items_df)
 

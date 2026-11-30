@@ -359,7 +359,10 @@ COLUMN_ALIASES: Final[dict[str, tuple[str, ...]]] = {
     'ico_unit': ('ICO Unit', 'ICO unit', 'ico unit', 'Unit Price', '단가'),
     'total_ico': ('Total ICO', 'Total ico', 'total_ico', '총ICO'),
     'sales_unit_price': ('Sales Unit Price', 'Sales unit price', 'sales unit price', '판매단가'),
-    'model': ('Model', 'MODEL', 'model', '모델', 'Model number'),
+    # 'Model code'는 SO_해외의 모델 번호 — 2026-11-17에 'Model number'에서 이름이 바뀌었다
+    # (SO_국내와 같은 이름). 안 넣으면 SO_해외를 읽는 PI·OC·CI·PL·COO 품목명 앞 모델 번호와
+    # HS 모델번호 판정이 조용히 빠진다(11/20~11/30 OC 실측). PO 시트는 'Model'이 먼저 잡혀 그대로다.
+    'model': ('Model', 'MODEL', 'model', '모델', 'Model number', 'Model code'),
     'delivery_date': ('예상 EXW date', '예상 납품 날짜', 'Requested delivery date', 'Delivery Date', 'delivery date', '납기일', '요청납기일'),
     'delivery_address': ('납품 주소', '납품주소', 'Delivery Address', 'Delivery address', 'delivery address', '배송주소', '배송 주소'),
     'item_name': ('Item name', 'Item Name', 'item name', 'Item', '품목명'),

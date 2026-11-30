@@ -66,6 +66,22 @@ COL_AMOUNT = 'I'        # 금액
 # (`ITEM_NAME_MERGED_COLS` — 여기서 재정의하지 말 것)
 
 
+def build_item_description(item: pd.Series) -> str:
+    """OC 품목명 — 모델 번호가 있으면 품목명 앞에 붙인다 (`"{모델 번호} {품목명}"`)
+
+    모델 번호는 `'model'` 별칭으로 읽는다 — SO_해외는 2026-11-17부터 `Model code`
+    (그 전 `Model number`). `create_oc.py`가 생성 전 화면에도 이 함수로 품목을 찍는다 —
+    화면과 문서가 같은 줄을 보여 주게.
+    """
+    model = to_text(get_value(item, 'model', '')).strip()
+    item_name = get_value(item, 'item_name', '')
+    if model and item_name:
+        return f"{model} {item_name}"
+    if model:
+        return model
+    return str(item_name) if item_name else ''
+
+
 def create_oc_xlwings(
     template_path: Path,
     output_path: Path,
@@ -270,17 +286,8 @@ def _fill_items_batch(
     amounts = []
 
     for item_idx, (_, item) in enumerate(items_df.iterrows()):
-        # 품목명: Model number + Item name (model number 있으면 앞에 붙임)
-        raw_model = get_value(item, 'model', '')
-        model = to_text(raw_model)
-        item_name = get_value(item, 'item_name', '')
-        if model and item_name:
-            full_name = f"{model} {item_name}"
-        elif model:
-            full_name = model
-        else:
-            full_name = str(item_name) if item_name else ''
-        names.append(full_name)
+        # 품목명: 모델 번호(SO_해외 Model code) + Item name
+        names.append(build_item_description(item))
 
         # 수량 → SO_해외.Item qty
         raw_qty = get_value(item, 'item_qty', 1)

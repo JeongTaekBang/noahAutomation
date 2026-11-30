@@ -90,11 +90,14 @@ class DocumentService:
         return self._finder
 
     def _enrich_from_so_lines(self, order_data: OrderData) -> pd.DataFrame:
-        """DN 아이템에 SO_해외의 라인 단위 컬럼 추가 (Model number/Model code/OS name)
+        """DN 아이템에 SO_해외의 라인 단위 컬럼 추가 (모델 번호 / OS name)
 
         SO_ID + Line item 복합키로 매칭합니다.
         DN에 여러 SO_ID가 섞여 있어도 모든 아이템을 매칭합니다.
         매칭 실패 시 원본 데이터를 그대로 반환합니다.
+
+        모델 번호는 SO 열 이름 그대로 붙는다 — `Model code`(2026-11-17~), 그 전 파일은
+        `Model number`. 생성기·HS 판정이 같은 `'model'` 별칭으로 읽는다.
 
         `OS name`은 라인별 HS CODE 판정의 1차 근거다 (Noah NA/SA/SR/MS = 액추에이터).
         DN에는 없고 SO에만 있어서 여기서 끌어온다 — 해외 DN 810줄 전수 매칭 확인
@@ -126,11 +129,14 @@ class DocumentService:
                 logger.debug("Line item 컬럼 없음 — Model 보강 건너뜀")
                 return items_df
 
-            # SO_ID + Line item → Model number / Model code 매핑
-            model_col = 'Model number' if 'Model number' in so_items.columns else None
-            model_code_col = resolve_column(so_items.columns, 'model_code')
+            # SO_ID + Line item → 모델 번호 매핑. 열은 읽는 쪽(생성기·HS 판정)과 같은 'model'
+            # 별칭으로 찾는다 — 열 이름을 여기 따로 박아 두었더니 SO_해외가 'Model number' →
+            # 'Model code'로 바뀐 날(2026-11-17) 모델 번호가 통째로 빠졌다.
+            # 'model_code' 별칭은 쓰지 않는다: 그 목록의 'AX Project number'로 풀리면
+            # 프로젝트 번호가 품목명 앞에 찍힌다 (ts_generator와 같은 이유).
+            model_col = resolve_column(so_items.columns, 'model')
 
-            if not model_col and not model_code_col and OS_NAME_COLUMN not in so_items.columns:
+            if not model_col and OS_NAME_COLUMN not in so_items.columns:
                 return items_df
 
             # 복합키 생성 (SO_ID + Line item)
@@ -142,13 +148,8 @@ class DocumentService:
 
             if model_col:
                 model_map = dict(zip(so_items['_join_key'], so_items[model_col]))
-                items_df['Model number'] = items_df['_join_key'].map(model_map)
-                logger.debug(f"Model number 보강 완료: {items_df['Model number'].notna().sum()}/{len(items_df)}건 매칭")
-
-            if model_code_col:
-                model_code_map = dict(zip(so_items['_join_key'], so_items[model_code_col]))
-                items_df['Model code'] = items_df['_join_key'].map(model_code_map)
-                logger.debug(f"Model code 보강 완료: {items_df['Model code'].notna().sum()}/{len(items_df)}건 매칭")
+                items_df[model_col] = items_df['_join_key'].map(model_map)
+                logger.debug(f"{model_col} 보강 완료: {items_df[model_col].notna().sum()}/{len(items_df)}건 매칭")
 
             if OS_NAME_COLUMN in so_items.columns:
                 os_name_map = dict(zip(so_items['_join_key'], so_items[OS_NAME_COLUMN]))
@@ -160,7 +161,7 @@ class DocumentService:
             items_df.drop(columns='_join_key', inplace=True)
 
         except Exception as e:
-            logger.warning(f"Model number 보강 실패: {e}")
+            logger.warning(f"SO 라인 보강(모델 번호·OS name) 실패: {e}")
 
         return items_df
 
@@ -508,7 +509,7 @@ class DocumentService:
         if order_data is None:
             return DocumentResult.not_found_result(dn_id)
 
-        # SO_해외에서 Model number 보강
+        # SO_해외에서 모델 번호(Model code)·OS name 보강
         items_df = self._enrich_from_so_lines(order_data)
         customer_name = order_data.get_value('customer_name', 'Unknown')
         # 라인별 HS — 고객 코드를 받은 거래처는 그 코드, 나머지는 수출신고 기본값
@@ -947,7 +948,7 @@ class DocumentService:
         if order_data is None:
             return DocumentResult.not_found_result(dn_id)
 
-        # SO_해외에서 Model number/Model code 보강
+        # SO_해외에서 모델 번호(Model code)·OS name 보강
         items_df = self._enrich_from_so_lines(order_data)
         items_df = self._enrich_with_weight(items_df)
         customer_name = order_data.get_value('customer_name', 'Unknown')

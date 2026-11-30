@@ -196,6 +196,19 @@ def get_value(
     return _get_safe_value(order_data, actual_col, default)
 
 
+def sort_by_model(items_df: pd.DataFrame) -> pd.DataFrame:
+    """아이템을 모델 번호 오름차순으로 — CI·PL 공통 (같이 첨부되는 두 서류의 줄 순서가 같게)
+
+    모델 번호 열은 품목명 앞붙임과 같은 `'model'` 별칭으로 찾는다 — 생성기마다 열 이름을
+    따로 적어 두었더니 SO_해외가 `Model number` → `Model code`로 바뀐 날(2026-11-17)
+    정렬만 조용히 빠졌다. 모델 번호가 없는 줄(운임 등)은 맨 뒤, 열이 없으면 원래 순서.
+    """
+    model_col = resolve_column(items_df.columns, 'model')
+    if not model_col:
+        return items_df
+    return items_df.sort_values(by=model_col, ascending=True, na_position='last').reset_index(drop=True)
+
+
 def _load_and_merge_sheets(
     xl: pd.ExcelFile,
     so_sheet: str,
@@ -619,6 +632,21 @@ def load_so_for_advance(advance_id: str) -> tuple[pd.Series, pd.DataFrame] | Non
 
 # === SO 해외 데이터 로드 (Proforma Invoice / Commercial Invoice용) ===
 
+def _warn_if_no_model_column(df_so: pd.DataFrame) -> None:
+    """SO_해외에 모델 번호 열이 없으면 경고 — 열 이름이 또 바뀌었다는 신호다
+
+    모델 번호가 없어도 문서는 멀쩡히 만들어져서(품목명만 찍힌다) 아무도 모른다 —
+    2026-11-17에 `Model number`가 `Model code`로 바뀐 뒤 11/20~11/30 OC가 모델 번호 없이
+    만들어졌다. PI·OC·CI·PL·COO가 모두 이 두 로더로 SO_해외를 읽으므로 여기 한 곳에서 본다.
+    """
+    if resolve_column(df_so.columns, 'model') is None:
+        logger.warning(
+            f"[경고] {SO_EXPORT_SHEET}에 모델 번호 열이 없습니다 — 품목명 앞 모델 번호 없이 만듭니다. "
+            f"열 이름이 바뀌었으면 config.COLUMN_ALIASES['model']에 추가하세요 "
+            f"(찾는 이름: {', '.join(COLUMN_ALIASES['model'])})"
+        )
+
+
 def load_so_export_data() -> pd.DataFrame:
     """SO_해외 데이터 로드
 
@@ -642,6 +670,7 @@ def load_so_export_data() -> pd.DataFrame:
 
     df_so = df_so[df_so['SO_ID'].notna()].copy()
     df_so['_시트구분'] = '해외'
+    _warn_if_no_model_column(df_so)
 
     logger.info(f"SO 해외 데이터 {len(df_so)}건 로드 완료")
     return df_so
@@ -848,6 +877,7 @@ def load_so_export_with_customer() -> pd.DataFrame:
         df_cust = pd.read_excel(xl, sheet_name=CUSTOMER_EXPORT_SHEET)
 
     df_so = df_so[df_so['SO_ID'].notna()].copy()
+    _warn_if_no_model_column(df_so)
 
     # Customer_해외에서 필요한 컬럼만 추출 (고객코드 중복 제거)
     cust_cols = ['C-code by 해외', 'Bill to 1', 'Bill to 2', 'Bill to 3', 'Payment terms']

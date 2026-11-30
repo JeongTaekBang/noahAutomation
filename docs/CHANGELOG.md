@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-11-30: SO_해외 `Model code` — OC 등 해외 문서 품목명 앞 모델 번호 복구 + 메뉴 5번 화면에 표시
+
+사용자 요청: CLI 5번 메뉴(OC)에서 Model code도 표시. 확인해 보니 화면만의 문제가 아니었다 — **SO_해외의 모델 번호 열이
+2026-11-17에 `Model number` → `Model code`로 바뀌었는데**(SO_국내와 같은 이름, 동기화 248에서 788행), 코드가 옛 이름만 찾아
+SO_해외를 읽는 문서가 모델 번호 없이 조용히 만들어졌다. 11/16 OC는 `980774 SA05 SCP Set …`, 11/20부터 `ACTEA BUSH …`처럼
+품목명만. 실제로 빠진 OC는 5건 6파일(`SOO-2026-0338`·`0339` Reliable SFC, `0341` PROVAL ×2, `0342` MRC Global,
+`0347` SECTORIEL — 나머지는 원래 Model code가 빈 거래처).
+
+- **`'model'` 별칭에 `Model code`** (`config.COLUMN_ALIASES`) — 맨 뒤라 PO 시트(`Model` = 액추에이터 모델)는 그대로,
+  `Model`이 비어도 고객 품번으로 메우지 않는다(필수 필드 검증 유지). PI·OC·CI·PL·COO·HS 판정이 같이 살아난다
+- **읽는 곳을 별칭 하나로**: CI·PL 정렬(`('Model number', 'Model', 'model')` 튜플 → `utils.sort_by_model`)과 DN의 SO 보강
+  (`_enrich_from_so_lines`가 `'Model number'`를 박아 두었다)이 열 이름을 따로 갖고 있어 이번에 같이 빠졌다. SO 보강은
+  `'model_code'` 별칭도 버렸다 — 그 목록의 `AX Project number`로 풀리면 프로젝트 번호가 품목명 앞에 찍힌다
+- **메뉴 5번 화면** (`create_oc.py`): 품목 줄을 문서와 같은 함수(`oc_generator.build_item_description`)로 찍는다 —
+  `1. NSA09-220VAC 90Nm - Electric Actuator-220VAC+ALS x 2 @ …`. GUI는 같은 출력을 보여 준다
+- **열이 없으면 경고** (`utils._warn_if_no_model_column`): 두 SO_해외 로더가 모델 번호 열을 못 찾으면 알린다 — 모델 번호가
+  없어도 문서는 만들어져서 이번엔 열흘 넘게 아무도 몰랐다
+- 실데이터: DN_해외 1,173줄 중 631줄에 모델 번호가 다시 붙고(CI·PL 앞붙임·정렬, COO Item No.), SECTORIEL HS는 수정 전후
+  차이 **0줄**(알려진 스페어는 품목명 규칙이 받쳐 통관 코드가 틀린 적은 없다)
+- 테스트: `test_model_code.py` — 새/옛 이름, PO 우선, OC 품목명·메뉴 5번 화면, SO 보강·정렬·COO·HS, AX Project number 차단,
+  로더 경고, 생성기 소스에 모델 번호 열 이름 리터럴 금지. 별칭에서 `Model code`를 빼면 13개가 깨진다(변이 검사)
+
+---
+
 ## 2026-11-30: 문서생성기 배포판 — 만든 문서를 각자 바탕화면 `NOAH 문서`에
 
 동료 PC(배포판)에서 발주서 ND-1212를 만들었는데 `po_history` 이력 저장만 `Permission denied`로 실패했다
