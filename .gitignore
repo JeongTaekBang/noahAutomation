@@ -114,6 +114,8 @@ dashboard_dist/NOAH_Dashboard/
 
 # 문서 생성기 배포판 — 빌드 산출물만 제외하고 빌드 스크립트는 커밋한다
 cli_dist/*.zip
+# zip을 그 자리에 푼 폴더 — 동료가 공유 폴더에서 바로 설치.bat을 돌리게 둔다 (2026-11-30)
+cli_dist/NOAH_문서생성기_배포/
 
 # 배포판이 만드는 사용자별 설정 (개발 PC에서 GUI를 띄우면 생길 수 있음)
 noah_config.ini
