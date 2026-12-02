@@ -4,6 +4,26 @@
 
 ---
 
+## 2026-12-02: 동료 메뉴에 DN 출고기록 + 메뉴를 열 때마다 뜨던 "'컬' is not recognized" 제거
+
+사용자 요청: 배포판(콘솔 메뉴)에 DN 시트 자동 기록도 넣기. 그리고 "CLI 실행할 때 뭐가 없다는 메시지가 뜨는데 기능은 동작한다".
+
+- **DN 출고기록 = 동료 메뉴 [9]** (`noah_menu.bat`, 위임 키 `dn`). 블록을 `create_po.bat`에서 옮겨 와 `[N]`은 위임만 한다 —
+  문서 블록과 같은 이유(블록이 두 곳에 있으면 옵션을 한쪽에만 넣는다). 마스터 워크북에 쓰는 유일한 항목이라 화면에
+  '다른 PC에서 열어 둔 사람이 없을 때'를 안내한다 — `create_dn.py`는 이 PC에서 열린 것만 알아챈다
+- **배포판에서 출고리스트를 못 찾던 것** (`config.PO_RECON_DIR`): `create_dn`·`reconcile_po`가 `BASE_DIR/po_reconciliation`만
+  봤는데, 배포판의 `BASE_DIR`은 설치 폴더(%LOCALAPPDATA%\NOAH_DocGen)라 GUI의 DN 출고기록도 출고리스트를 찾을 수 없었다.
+  이제 프로젝트 폴더 → 공유 데이터 폴더 안의 `noahAutomation\po_reconciliation` 순으로 본다(개발 PC는 그대로).
+  못 찾으면 오류에 실제로 본 폴더를 보여 준다
+- **"'컬' is not recognized as an internal or external command"**: `local_config.bat`(예시를 복사한 것)이 LF 줄끝이라 cmd가
+  한글 `REM` 줄을 잘못 읽어 줄 조각('컬' = '로컬'의 끝)을 명령으로 실행했다. 다음 줄(`set PYTHON_PATH`)은 제대로 읽혀
+  기능은 동작했다. 개발 PC의 `create_po.bat`·`noah_menu.bat` 둘 다(둘 다 `local_config.bat`을 부른다).
+  `.gitattributes`에 `*.bat text eol=crlf` — 예시 파일이 git 설정과 무관하게 CRLF로 나온다. 지금 `local_config.bat`도 CRLF로 바꿨다
+- 테스트: `test_noah_menu.py`(메뉴 범위에 DN, 위임 키 `dn`, DN 화면 안내, 저장소의 모든 `.bat`이 CRLF, `.gitattributes`),
+  `test_config_ini.py: TestReconDir`
+
+---
+
 ## 2026-11-30: 대시보드 배포판 — 데이터 파일(noah_data.db)을 OneDrive에서 자동으로 찾는다
 
 사용자 요청: 대시보드 배포판에서 DB 폴더 설정을, OneDrive로 공유되면 자동으로 찾거나 경로를 지정할 수 있게. 예전 배포판은

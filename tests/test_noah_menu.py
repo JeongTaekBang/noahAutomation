@@ -31,10 +31,13 @@ FULL_BAT = PROJECT_ROOT / "create_po.bat"
 
 DOC_SCRIPTS = {"create_po.py", "create_ts.py", "create_pi.py", "create_fi.py",
                "create_oc.py", "create_ci.py", "create_pl.py", "create_coo.py"}
-# 동료 PC 메뉴에 있으면 안 되는 것 — 마스터 워크북·DB를 건드리거나 운영자 전용
-FORBIDDEN_SCRIPTS = {"sync_db.py", "close_period.py", "create_dn.py", "reconcile_po.py",
+# 동료 PC 메뉴에 있으면 안 되는 것 — DB를 건드리거나 운영자 전용
+# (DN 출고기록 create_dn.py는 2026-12-02 사용자 요청으로 동료 메뉴 [9]에 들어갔다 — 마스터 워크북에
+#  쓰는 유일한 항목이라 미리보기 → y/N → 백업 순서를 create_dn.py가 지킨다)
+FORBIDDEN_SCRIPTS = {"sync_db.py", "close_period.py", "reconcile_po.py",
                      "reconcile_so.py", "reconcile_ind.py", "dashboard.py",
                      "delivery_status.py", "check_data.py", "build_ax_orderbook.py"}
+DATA_ENTRY_SCRIPTS = {"create_dn.py"}
 
 
 def _load_build_module():
@@ -108,44 +111,72 @@ def test_help_smoke_skips_bat():
 # === 메뉴 범위 ==============================================================
 
 def test_menu_covers_exactly_domestic_and_overseas_docs():
-    """[국내] PO·TS + [해외] PI·FI·OC·CI·PL·COO — 그 이상은 동료 PC에 열지 않는다"""
+    """[국내] PO·TS + [해외] PI·FI·OC·CI·PL·COO + [데이터 입력] DN 출고기록 — 그 이상은 동료 PC에 열지 않는다"""
     invoked = _invoked_scripts(_bat_text(MENU_BAT))
-    assert invoked == DOC_SCRIPTS | {"setup_data_path.py"}
+    assert invoked == DOC_SCRIPTS | DATA_ENTRY_SCRIPTS | {"setup_data_path.py"}
     assert not invoked & FORBIDDEN_SCRIPTS
 
 
+DELEGATION_KEYS = ("po", "ts", "pi", "fi", "oc", "ci", "pl", "coo", "dn")
+
+
 def test_full_menu_delegates_documents():
-    """create_po.bat은 문서 8종을 직접 부르지 않고 noah_menu.bat에 위임한다
+    """create_po.bat은 문서 8종·DN 출고기록을 직접 부르지 않고 noah_menu.bat에 위임한다
 
     블록이 양쪽에 있으면 옵션을 한쪽에만 넣는 실수가 반복된다 (tasks/lessons.md 2026-08-07).
     create_po.py는 [H] 발주 이력 조회(--history)로만 남는다.
     """
     text = _bat_text(FULL_BAT)
-    for script in sorted(DOC_SCRIPTS - {"create_po.py"}):
+    for script in sorted((DOC_SCRIPTS | DATA_ENTRY_SCRIPTS) - {"create_po.py"}):
         assert script not in text, f"create_po.bat이 {script}를 직접 부른다"
     for line in text.splitlines():
         if "create_po.py" in line:
             assert "--history" in line, f"create_po.bat에 문서 생성 블록이 남아 있다: {line}"
-    for key in ("po", "ts", "pi", "fi", "oc", "ci", "pl", "coo"):
+    for key in DELEGATION_KEYS:
         assert f'call "%~dp0noah_menu.bat" {key}' in text
 
 
 def test_menu_accepts_delegation_keys():
     """위임 키(po/ts/...)를 메뉴가 받는가 — 한쪽만 바뀌면 그 항목이 '올바른 번호를 입력'으로 끝난다"""
     text = _bat_text(MENU_BAT)
-    for key in ("po", "ts", "pi", "fi", "oc", "ci", "pl", "coo"):
+    for key in DELEGATION_KEYS:
         assert f'if /i "%CHOICE%"=="{key}" goto create_{key}' in text
     assert "if defined ONESHOT exit /b 0" in text
 
 
-@pytest.mark.parametrize("bat", [MENU_BAT, FULL_BAT])
+def test_dn_entry_warns_about_other_pcs():
+    """DN 기록은 마스터 워크북에 쓴다 — 다른 PC에서 열어 둔 것은 create_dn.py가 알 수 없어 화면이 알린다"""
+    text = _bat_text(MENU_BAT)
+    block = text[text.index(":create_dn"):]
+    assert "다른 PC에서" in block
+    assert "--dry-run" in block  # 미리보기만 하는 길이 먼저 있다
+
+
+# 저장소의 배치 파일 (local_config.bat은 사람마다 만드는 파일이라 제외 — 대신 예시가 CRLF여야 한다)
+TRACKED_BATS = sorted(p for p in PROJECT_ROOT.glob("*.bat") if p.name != "local_config.bat")
+
+
+@pytest.mark.parametrize("bat", TRACKED_BATS, ids=lambda p: p.name)
 def test_bat_is_utf8_crlf_without_bom(bat):
+    """cmd는 LF만 있는 배치에서 한글 줄을 잘못 읽어 줄 조각을 명령으로 실행한다
+
+    실측(2026-12-02): local_config.bat(예시를 복사한 것)이 LF여서 메뉴를 열 때마다
+    "'컬' is not recognized as an internal or external command"가 떴다.
+    """
     raw = bat.read_bytes()
     assert not raw.startswith(b"\xef\xbb\xbf"), "BOM이 있으면 @echo off 줄이 깨진다"
     raw.decode("utf-8")
     assert b"\r\n" in raw
     assert b"\n" not in raw.replace(b"\r\n", b""), "LF만 있는 줄이 섞여 있다"
-    assert raw.startswith(b"@echo off\r\nchcp 65001")
+    assert raw.startswith(b"@echo off\r\n")
+    if bat in (MENU_BAT, FULL_BAT):
+        assert raw.startswith(b"@echo off\r\nchcp 65001")
+
+
+def test_gitattributes_checks_out_bats_as_crlf():
+    """작업 폴더의 줄끝은 git 설정(core.autocrlf)에 따라 갈린다 — 저장소가 정해 둔다"""
+    lines = (PROJECT_ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert "*.bat text eol=crlf" in lines
 
 
 # === 마법사 (setup_data_path) ================================================

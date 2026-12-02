@@ -166,6 +166,23 @@ DS_OUTPUT_DIR: Final[Path] = _OUT_BASE / "generated_ds"
 DN_OUTPUT_DIR: Final[Path] = _OUT_BASE / "generated_dn"
 DN_BACKUP_DIR: Final[Path] = DN_OUTPUT_DIR / "backup"
 
+# 대사 입력 폴더 — 공장 출고리스트·GRN이 po_reconciliation/{연}/{Pxx}/에 놓인다 (create_dn·reconcile_po).
+# 개발 PC는 이 프로젝트 폴더 아래다. 배포판은 설치 폴더(%LOCALAPPDATA%)에서 돌아 그 아래엔 없으므로
+# 같은 폴더를 공유 데이터 폴더 안의 프로젝트 폴더로 본다 — 프로젝트 폴더는 NOAH_SO_PO_DN.xlsx 옆에
+# 있다(기본 DATA_DIR = BASE_DIR.parent와 같은 배치). 예전엔 BASE_DIR 아래만 봐서 배포판(GUI)의
+# DN 출고기록은 출고리스트를 찾을 수 없었다 (2026-12-02 동료 메뉴에 넣으며 발견).
+SHARED_PROJECT_DIR_NAME: Final[str] = "noahAutomation"
+
+
+def resolve_recon_dir(base_dir: Path, data_dir: Path) -> Path:
+    """대사 입력 폴더 — 프로젝트 폴더 아래 → 공유 데이터 폴더 안의 프로젝트 폴더 아래 (없으면 앞쪽)"""
+    candidates = (base_dir / "po_reconciliation",
+                  data_dir / SHARED_PROJECT_DIR_NAME / "po_reconciliation")
+    return next((d for d in candidates if d.is_dir()), candidates[0])
+
+
+PO_RECON_DIR: Final[Path] = resolve_recon_dir(BASE_DIR, DATA_DIR)
+
 # === 데이터 정합성 검사 (check_data.py) — 결과 xlsx 하나를 매 실행 덮어쓴다 ===
 CHECK_OUTPUT_DIR: Final[Path] = _OUT_BASE / "generated_check"
 

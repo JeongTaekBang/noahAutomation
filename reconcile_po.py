@@ -23,14 +23,14 @@ import pandas as pd
 
 warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 
-from po_generator.config import NOAH_SO_PO_DN_FILE, BASE_DIR
+from po_generator.config import NOAH_SO_PO_DN_FILE, PO_RECON_DIR
 from po_generator.delivery_list import read_delivery_sheet
 from po_generator.logging_config import setup_logging
 from po_generator.recon_paths import resolve_period_dir
 
 logger = logging.getLogger(__name__)
 
-RECON_DIR = BASE_DIR / "po_reconciliation"
+RECON_DIR = PO_RECON_DIR
 
 # PO_국내: columns 0-15 (PO_ID ~ Status)
 PO_DOMESTIC_COLS = [

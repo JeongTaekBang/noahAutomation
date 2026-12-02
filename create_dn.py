@@ -55,7 +55,6 @@ warnings.filterwarnings('ignore', category=UserWarning, module='openpyxl')
 
 from po_generator.cli_common import generate_output_filename
 from po_generator.config import (
-    BASE_DIR,
     CUSTOMER_DOMESTIC_SHEET,
     DN_BACKUP_DIR,
     DN_DOMESTIC_SHEET,
@@ -64,6 +63,7 @@ from po_generator.config import (
     MSG_NOTICE,
     NOAH_SO_PO_DN_FILE,
     PO_DOMESTIC_SHEET,
+    PO_RECON_DIR,
     SO_DOMESTIC_SHEET,
 )
 from po_generator.dn_recorder import (
@@ -78,7 +78,8 @@ from po_generator.mail_cli import confirm
 
 logger = logging.getLogger(__name__)
 
-RECON_DIR = BASE_DIR / "po_reconciliation"
+# 개발 PC는 프로젝트 폴더, 배포판은 공유 폴더 안의 프로젝트 폴더 (config.PO_RECON_DIR)
+RECON_DIR = PO_RECON_DIR
 
 # 미리보기 '추가분' 시트 — DN_국내와 같은 순서로 보여 준다 (수식 열은 '(수식)' 표시)
 PREVIEW_COLUMNS: tuple[str, ...] = (
@@ -261,7 +262,7 @@ def main() -> int:
     delivery_file = find_delivery_file(RECON_DIR, period)
     if delivery_file is None:
         print(f"{MSG_ERROR} 출고리스트를 찾을 수 없습니다 "
-              f"(po_reconciliation/**/{period}/*리스트*.xlsx)")
+              f"({RECON_DIR} 아래 <연도>\\{period}\\ 폴더의 *리스트*.xlsx)")
         return 1
 
     try:

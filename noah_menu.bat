@@ -3,7 +3,7 @@ chcp 65001 >nul
 title NOAH 문서 생성기
 
 REM ============================================================
-REM  NOAH 문서 생성기 — 문서 메뉴 (국내 / 해외)
+REM  NOAH 문서 생성기 — 문서 메뉴 (국내 / 해외) + DN 출고기록 입력
 REM
 REM  동료 PC용 진입점. 더블클릭하면 메뉴가 뜬다.
 REM    - Python: 배포판이면 동봉된 python\ , 개발 PC면 local_config.bat
@@ -77,6 +77,9 @@ echo   [6] Commercial Invoice 생성 (CI)
 echo   [7] Packing List 생성 (PL)
 echo   [8] Certificate of Origin 생성 (COO)
 echo.
+echo   [데이터 입력]
+echo   [9] DN 출고기록 입력 (출고리스트 → DN_국내)
+echo.
 echo   [P] 데이터 파일 경로 변경
 echo   [0] 종료
 echo.
@@ -95,6 +98,7 @@ if "%CHOICE%"=="5" goto create_oc
 if "%CHOICE%"=="6" goto create_ci
 if "%CHOICE%"=="7" goto create_pl
 if "%CHOICE%"=="8" goto create_coo
+if "%CHOICE%"=="9" goto create_dn
 if /i "%CHOICE%"=="po" goto create_po
 if /i "%CHOICE%"=="ts" goto create_ts
 if /i "%CHOICE%"=="pi" goto create_pi
@@ -103,6 +107,7 @@ if /i "%CHOICE%"=="oc" goto create_oc
 if /i "%CHOICE%"=="ci" goto create_ci
 if /i "%CHOICE%"=="pl" goto create_pl
 if /i "%CHOICE%"=="coo" goto create_coo
+if /i "%CHOICE%"=="dn" goto create_dn
 if /i "%CHOICE%"=="P" goto change_path
 if "%CHOICE%"=="0" goto end
 echo [오류] 올바른 번호를 입력하세요.
@@ -507,6 +512,70 @@ echo.
 echo ----------------------------------------
 set /p COO_CONTINUE="다른 Certificate of Origin을 생성하시겠습니까? (Y/N): "
 if /i "%COO_CONTINUE%"=="Y" goto coo_input
+goto back
+
+:create_dn
+REM 문서가 아니라 마스터 워크북(DN_국내)에 써 넣는 유일한 항목이다 (2026-12-02 동료 메뉴에 추가).
+REM create_dn.py가 미리보기 → y/N → 백업 → 쓰기 순서를 지키고, 이 PC에서 워크북이 열려 있으면 멈춘다.
+REM 다른 PC에서 열어 둔 것은 알 수 없어 화면에 안내한다 (OneDrive가 충돌 사본을 만들거나 한쪽이 덮인다).
+echo.
+echo ----------------------------------------
+echo   DN 출고기록 입력
+echo ----------------------------------------
+echo.
+echo   공장 출고리스트(2026리스트_RCK_Pxx.xlsx)를 읽어
+echo   NOAH_SO_PO_DN.xlsx의 DN_국내에 출고 내역을 추가합니다.
+echo.
+echo   [주의] 데이터 파일에 직접 씁니다. 다른 PC에서 NOAH_SO_PO_DN.xlsx를
+echo          열어 둔 사람이 없을 때 실행하세요 (이 PC에서 열린 것만 알아챕니다).
+echo.
+echo   [1] 미리보기만 (워크북은 건드리지 않음)
+echo   [2] 미리보기 후 확인하고 추가
+echo   [0] 돌아가기
+echo.
+
+set /p DN_MODE="선택: "
+
+if "%DN_MODE%"=="1" goto dn_dry
+if "%DN_MODE%"=="2" goto dn_write
+if "%DN_MODE%"=="0" goto back
+echo [오류] 올바른 번호를 입력하세요.
+pause
+goto create_dn
+
+:dn_dry
+echo.
+:dn_dry_input
+set /p DN_PERIOD="기간 코드 입력 (예: P08): "
+if "%DN_PERIOD%"=="" (
+    echo [오류] 기간 코드를 입력하세요.
+    goto dn_dry_input
+)
+
+echo.
+"%PYTHON_PATH%" "%~dp0create_dn.py" %DN_PERIOD% --dry-run
+
+echo.
+pause
+goto back
+
+:dn_write
+echo.
+echo   추가할 행을 먼저 보여주고, 진행 여부를 다시 묻습니다.
+echo   쓰기 전 워크북 사본이 generated_dn\backup 에 저장됩니다.
+echo.
+:dn_write_input
+set /p DN_PERIOD="기간 코드 입력 (예: P08): "
+if "%DN_PERIOD%"=="" (
+    echo [오류] 기간 코드를 입력하세요.
+    goto dn_write_input
+)
+
+echo.
+"%PYTHON_PATH%" "%~dp0create_dn.py" %DN_PERIOD%
+
+echo.
+pause
 goto back
 
 :end

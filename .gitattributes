@@ -1,0 +1,6 @@
+# 배치 파일은 늘 CRLF로 꺼낸다 (core.autocrlf 설정과 무관하게).
+# cmd는 LF만 있는 배치에서 한글(UTF-8) 줄을 잘못 읽어 줄 조각을 명령으로 실행한다 —
+# local_config.bat이 LF여서 메뉴를 열 때마다 "'컬' is not recognized ..."가 떴다 (2026-12-02).
+# 기능은 다음 줄에서 이어져 동작했지만, 같은 일이 set/goto 줄에서 나면 메뉴가 조용히 틀어진다.
+*.bat text eol=crlf
+*.cmd text eol=crlf

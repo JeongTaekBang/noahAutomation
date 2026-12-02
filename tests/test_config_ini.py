@@ -156,3 +156,31 @@ class TestReadIni:
         monkeypatch.setattr(config, "_INI_FILE", ini)
 
         assert config._read_ini() == {}
+
+
+class TestReconDir:
+    """대사 입력 폴더(공장 출고리스트) — 배포판은 설치 폴더 아래에 없다
+
+    예전엔 BASE_DIR/po_reconciliation만 봐서, 설치 폴더(%LOCALAPPDATA%)에서 도는 배포판의
+    DN 출고기록은 출고리스트를 찾을 수 없었다 (2026-12-02 동료 메뉴에 넣으며 발견).
+    """
+
+    def test_dev_pc_uses_project_folder(self, tmp_path):
+        base = tmp_path / "noahAutomation"
+        (base / "po_reconciliation").mkdir(parents=True)
+        assert config.resolve_recon_dir(base, tmp_path) == base / "po_reconciliation"
+
+    def test_distribution_uses_project_folder_inside_shared_data_folder(self, tmp_path):
+        install = tmp_path / "LocalAppData" / "NOAH_DocGen"
+        install.mkdir(parents=True)
+        shared = tmp_path / "Bang, Jeongtaek의 파일 - NOAH ACTUATION"
+        recon = shared / config.SHARED_PROJECT_DIR_NAME / "po_reconciliation"
+        recon.mkdir(parents=True)
+        assert config.resolve_recon_dir(install, shared) == recon
+
+    def test_neither_falls_back_to_project_folder(self, tmp_path):
+        """둘 다 없으면 예전 경로 — 오류 메시지가 그 경로를 보여 준다"""
+        assert config.resolve_recon_dir(tmp_path / "app", tmp_path) == tmp_path / "app" / "po_reconciliation"
+
+    def test_dev_pc_constant_unchanged(self):
+        assert config.PO_RECON_DIR == config.BASE_DIR / "po_reconciliation"

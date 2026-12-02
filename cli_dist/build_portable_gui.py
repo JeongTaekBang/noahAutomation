@@ -13,7 +13,7 @@ Usage:
       ├── 설치.bat        ← 더블클릭 (LocalAppData로 복사 + 바탕화면 바로가기)
       ├── README.txt
       └── app/            ← 본체
-          ├── noah_menu.bat         ← 문서 메뉴 (국내/해외 8종만, 콘솔) — 기본 바로가기
+          ├── noah_menu.bat         ← 문서 메뉴 (국내/해외 8종 + DN 출고기록, 콘솔) — 기본 바로가기
           ├── NOAH 문서생성기.vbs   ← GUI 실행 (콘솔 없음) — '(창)' 바로가기
           ├── NOAH 문서생성기.bat   ← GUI 문제 진단용 (콘솔 표시)
           ├── setup_data_path.py    ← 메뉴 첫 실행 때 데이터 파일을 찾아 ini에 적는다
@@ -383,8 +383,8 @@ if %ERRORLEVEL% NEQ 0 (
 echo.
 echo  설치가 끝났습니다.
 echo  바탕화면에 아이콘 2개가 생겼습니다:
-echo    [NOAH 문서 생성기]       번호를 골라 쓰는 메뉴 - 국내/해외 문서 8종 (기본)
-echo    [NOAH 문서 생성기 (창)]  창(GUI) - 문서 8종 + 납기현황 회신 + DN 출고기록
+echo    [NOAH 문서 생성기]       번호를 골라 쓰는 메뉴 - 문서 8종 + DN 출고기록 (기본)
+echo    [NOAH 문서 생성기 (창)]  창(GUI) - 메뉴의 기능 + 납기현황 회신
 echo  만든 문서는 바탕화면의 [{OUTPUT_FOLDER_NAME}] 폴더에 저장됩니다.
 echo.
 pause
@@ -397,7 +397,7 @@ pause
   1. 이 폴더의 "설치.bat" 을 더블클릭하세요.
   2. 바탕화면에 아이콘 2개가 생깁니다.
        [NOAH 문서 생성기]        메뉴 — 번호를 골라 문서를 만듭니다 (기본)
-       [NOAH 문서 생성기 (창)]   창(GUI) — 문서 8종 + 납기현황 회신 + DN 출고기록
+       [NOAH 문서 생성기 (창)]   창(GUI) — 메뉴의 기능 + 납기현황 회신
      평소에는 메뉴를 쓰면 됩니다. 두 아이콘은 같은 데이터 파일·같은 설정을 씁니다.
   3. 처음 실행하면 한 번 NOAH_SO_PO_DN.xlsx 위치를 정합니다.
        메뉴 — OneDrive에서 자동으로 찾아 보여주므로 Enter만 누르면 됩니다
@@ -409,13 +409,25 @@ pause
     [국내]  1 발주서(PO)   2 거래명세표
     [해외]  3 Proforma Invoice   4 Final Invoice   5 Order Confirmation
             6 Commercial Invoice   7 Packing List   8 원산지증명서(COO)
+    [데이터 입력]  9 DN 출고기록 입력 (아래 [DN 출고기록] 참고)
     [P] 데이터 파일 경로 변경   [0] 종료
+
+[DN 출고기록 — 메뉴 9번]
+  공장 출고리스트를 읽어 NOAH_SO_PO_DN.xlsx의 DN_국내에 출고 내역을 추가합니다.
+  문서를 만드는 다른 항목과 달리 데이터 파일에 직접 씁니다.
+  - 기간 코드(예: P11)를 넣으면 공유 폴더의
+      noahAutomation\\po_reconciliation\\<연도>\\<기간>\\ 안의 *리스트*.xlsx 를 읽습니다.
+  - [1] 미리보기로 추가될 행을 먼저 확인하세요. [2]도 보여 준 뒤 한 번 더 묻습니다.
+  - 쓰기 전 데이터 파일 사본이 [{OUTPUT_FOLDER_NAME}]\\generated_dn\\backup 에 남습니다.
+  - 데이터 파일에 쓰므로 공유 폴더 편집 권한이 필요합니다.
+  - 다른 PC에서 NOAH_SO_PO_DN.xlsx를 열어 둔 사람이 없을 때 실행하세요.
+    이 PC에서 열려 있는 것은 프로그램이 알아채고 멈추지만, 다른 PC는 알 수 없습니다.
 
 [만든 문서는 어디에?]
   바탕화면의 [{OUTPUT_FOLDER_NAME}] 폴더에 문서 종류별로 저장됩니다.
     generated_po = 발주서, generated_ts = 거래명세표, generated_fi = Final Invoice …
   저장 폴더는 메뉴 화면 맨 위에도 표시됩니다.
-  데이터 파일(NOAH_SO_PO_DN.xlsx)은 공유 폴더에서 읽기만 하므로 읽기 권한이면 충분합니다.
+  문서를 만들 때는 데이터 파일(NOAH_SO_PO_DN.xlsx)을 공유 폴더에서 읽기만 합니다.
   ※ 예전 판은 공유 폴더에 저장했습니다. 업데이트하면 저장 위치가 바뀌고,
      예전에 만든 문서는 공유 폴더에 그대로 남아 있습니다.
 
