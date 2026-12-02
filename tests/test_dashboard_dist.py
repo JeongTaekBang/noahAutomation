@@ -97,7 +97,8 @@ def test_po_generator_entrypoints_stay_light():
     """
     heavy = {"pandas", "openpyxl", "xlwings", "win32com", "numpy"}
     for rel in ("po_generator/__init__.py", "po_generator/config.py",
-                "po_generator/db_schema.py", "po_generator/snapshot.py"):
+                "po_generator/db_schema.py", "po_generator/snapshot.py",
+                "po_generator/onedrive.py"):
         found = _toplevel_imports(PROJECT_ROOT / rel) & heavy
         assert not found, (
             f"{rel}가 {found}를 최상위에서 import합니다 — "
@@ -122,6 +123,76 @@ def test_integrity_does_not_pull_excel_libs():
     out = subprocess.run([sys.executable, "-c", probe], cwd=PROJECT_ROOT,
                          capture_output=True, text=True, check=True).stdout.strip()
     assert not out, f"po_generator.integrity를 import하면 {out}가 딸려온다 — 대시보드 배포판에 없다"
+
+
+# === 기동기 (첫 실행 데이터 파일 탐색 · 설정.bat) ===========================
+
+LAUNCHER_SOURCES = ("dashboard_dist/_run_dashboard.py", "po_generator/onedrive.py")
+
+
+@pytest.mark.parametrize("rel", LAUNCHER_SOURCES)
+def test_launcher_runs_without_tkinter(rel):
+    """배포판은 tkinter를 잘라냈다 — 기동기·탐색이 그걸 쓰면 받는 사람 PC에서만 안 뜬다"""
+    build = _load_build_module()
+    assert "Lib/tkinter" in build.TRIM_DIRS  # 전제가 바뀌면 이 테스트를 다시 볼 것
+    assert "tkinter" not in _toplevel_imports(PROJECT_ROOT / rel)
+
+
+def test_launcher_imports_are_packaged():
+    """기동기가 쓰는 서드파티(파일 대화상자 = pywin32)가 핀에 있는가 — 함수 안 import까지"""
+    import sys
+
+    build = _load_build_module()
+    pins = build.parse_pins((DIST_DIR / "requirements.txt").read_text(encoding="utf-8"))
+    pywin32 = {"win32gui", "win32con", "pywintypes"}
+    used = _toplevel_imports(DIST_DIR / "_run_dashboard.py") - sys.stdlib_module_names
+    used -= {"po_generator"}
+    missing = [m for m in used if build.canon("pywin32" if m in pywin32 else m) not in pins]
+    assert not missing, f"기동기가 쓰는데 배포 핀에 없음: {missing}"
+
+
+@pytest.fixture
+def launchers(tmp_path, monkeypatch):
+    """create_launchers()를 임시 폴더에 돌린 결과 — 실제 빌드 폴더(%TEMP%)는 건드리지 않는다"""
+    build = _load_build_module()
+    monkeypatch.setattr(build, "BUILD_ROOT", tmp_path)
+    monkeypatch.setattr(build, "APP_DIR", tmp_path / "app")
+    (tmp_path / "app").mkdir()
+    build.create_launchers("test")
+    return build, tmp_path
+
+
+def test_scripts_the_launchers_call_are_shipped(launchers):
+    """바로가기·진단·설정 스크립트가 부르는 .py가 배포에 실제로 담기는가
+
+    기동기는 문자열로 찍지 않고 dashboard_dist/의 파일을 복사한다(DIST_FILES) — 이름이
+    어긋나면 아이콘을 눌러도 아무 일도 안 일어난다(pythonw라 오류도 안 보인다).
+    """
+    import re
+
+    build, root = launchers
+    shipped = set(build.DIST_FILES) | {"_make_shortcut.py"}  # 후자는 create_launchers가 쓴다
+    for name in build.DIST_FILES:
+        assert (DIST_DIR / name).is_file(), f"dashboard_dist/{name} 없음"
+    for script in ("NOAH 대시보드.vbs", "NOAH 대시보드.bat", "설정.bat"):
+        called = set(re.findall(r"(\w+\.py)", (root / "app" / script).read_text(encoding="utf-8")))
+        assert called, f"{script}가 부르는 스크립트를 못 찾았습니다 (테스트가 낡았을 수 있음)"
+        assert called <= shipped, f"{script}가 배포에 없는 {called - shipped}를 부른다"
+
+
+def test_setup_bat_picks_the_file_instead_of_notepad(launchers):
+    """설정은 파일 대화상자로 고르고 검사한다 — 메모장에 긴 OneDrive 경로를 손으로 적지 않게"""
+    _, root = launchers
+    text = (root / "app" / "설정.bat").read_text(encoding="utf-8")
+    assert '"_run_dashboard.py" --setup' in text
+    assert "pythonw.exe" in text  # 대화상자 뒤에 검은 창이 남지 않게
+    assert "notepad" not in text
+
+
+def test_install_keeps_chosen_data_file(launchers):
+    """업데이트(설치.bat 재실행)가 고른 데이터 파일 위치(ini)를 지우면 매번 다시 묻는다"""
+    _, root = launchers
+    assert "/XF noah_config.ini" in (root / "설치.bat").read_text(encoding="utf-8")
 
 
 # === 재현성 / 유출 방지 =====================================================
@@ -180,6 +251,47 @@ def test_pyarrow_compute_is_kept():
     patterns = [*build.TRIM_GLOBS, *build.TRIM_DIRS]
     for kept in ("arrow_compute", "arrow.dll", "arrow_python"):
         assert not [p for p in patterns if kept in p], f"{kept}를 지우면 표가 안 그려집니다"
+
+
+def test_plotly_templates_survive_trimming(tmp_path):
+    """테마 JSON(package_data/templates)은 남고 큰 번들만 지워지는가 — 실제 트리밍 함수로
+
+    `pio.templates.default = "plotly"/"plotly_dark"`가 이 JSON을 읽는다. package_data를 폴더째
+    지웠던 판은 첫 화면부터 FileNotFoundError로 죽었다 (2026-07-31~11-30, 브라우저에서 실측).
+    """
+    build = _load_build_module()
+    site = tmp_path / "Lib" / "site-packages"
+    package_data = site / "plotly" / "package_data"
+    keep = [package_data / "templates" / "plotly.json",
+            package_data / "templates" / "plotly_dark.json",
+            site / "streamlit" / "static" / "index.html"]
+    drop = [package_data / "plotly.min.js", package_data / "widgetbundle.js",
+            package_data / "datasets" / "iris.csv.gz"]
+    for path in keep + drop:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+
+    build.trim_runtime(tmp_path, build.TRIM_GLOBS, build.TRIM_DIRS)
+
+    assert [p for p in keep if not p.exists()] == []
+    assert [p for p in drop if p.exists()] == []
+
+
+def test_verify_runs_the_dashboard_pages():
+    """verify가 dashboard.py를 실제로 실행하는가 — 서버를 띄워 "/"를 받는 것은 실행이 아니다
+
+    그리고 검증 스크립트가 붙잡는 손잡이(페이지 라디오 라벨, 테마 토글 key)가 dashboard.py에 있는가 —
+    이름이 바뀌면 빌드가 나서야 알게 된다.
+    """
+    import inspect
+
+    build = _load_build_module()
+    assert "_verify_pages(" in inspect.getsource(build.verify)
+    assert "AppTest" in build.PAGE_PROBE
+    source = (PROJECT_ROOT / "dashboard.py").read_text(encoding="utf-8")
+    assert 'st.sidebar.radio("페이지"' in source
+    assert 'key="theme_toggle"' in source
+    assert "일부 데이터 로드 실패" in source  # 로더 실패 배너 — 검증이 이 문구로 잡는다
 
 
 @pytest.mark.parametrize("trimmed", ["arrow_flight", "parquet", "arrow_substrait"])

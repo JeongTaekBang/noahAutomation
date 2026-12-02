@@ -1,3 +1,32 @@
+# 대시보드 배포판 — 데이터 파일(noah_data.db)을 OneDrive에서 자동으로 찾기 + 파일 대화상자로 지정 (2026-11-30)
+
+사용자 요청: "dashboard도 배포판으로 만들어줘. db폴더 설정하는거...원드라이브 공유되면 자동으로 찾거나 경로설정할 수 있게."
+배포판 빌드(`dashboard_dist/build_portable_dashboard.py`)는 이미 있었다. 빠져 있던 것은 DB 위치 — 못 찾으면 안내 창뿐이고
+`설정.bat`은 메모장으로 ini를 열어 경로를 손으로 적게 했다.
+
+- [x] 탐색을 공용 모듈로 — `po_generator/onedrive.py` (문서생성기 `noah_gui.find_data_files`의 BFS를 옮김, 같은 규칙)
+- [x] 기동기를 실파일로 — `dashboard_dist/_run_dashboard.py` (빌드가 문자열로 찍던 것 → 복사, 테스트가 흐름을 직접 부른다)
+  - ini 파일이 쓸 만하면 묻지 않음 / 아니면 탐색 → 최근 갱신 1번 [예] → ini / [아니오] 파일 대화상자 / 못 찾으면 공유 추가법 + 대화상자
+  - 판정 = 이름 + SQLite 헤더 + `_sync_meta`, `immutable=1`(잠금·사이드카 없음) / 못 쓰는 파일은 사유 + 재선택 3회
+  - ini가 낡았으면 "다시 찾았습니다" 안내 / `--setup`(설정.bat) = 지금 폴더에서 파일 대화상자, 저장만
+- [x] 빌드: DIST_FILES 복사, 설정.bat → `pythonw _run_dashboard.py --setup`, README, verify에 기동기·win32gui·DB 판정
+- [x] 테스트: launcher 26 · onedrive 9 · dist +8, 변이 5종 전부 잡힘
+- [x] 전체 스위트 1481 passed / 2 failed = `test_excel_generator` Excel COM 경합(`Could not activate App!`, 빌드와 동시 실행) — 단독 재실행 통과
+- [x] 실제 빌드 + 빌드된 기동기 E2E — 가짜 사용자 폴더(USERPROFILE, 운영 DB 사본)로 띄우고 대화상자를 win32gui로 실제로 눌렀다:
+      찾음(최근 것 먼저, 낡은 사본은 아래) → [예] → ini → 브라우저에서 대시보드 표시 / 못 찾음 → 안내 → 파일 대화상자 → ini → 서버 응답 /
+      설정.bat 취소(종료 0, ini 그대로) · 다른 파일(ini 바뀜, 대시보드 안 띄움)
+
+## 리뷰
+
+**요청보다 넓힌 것 — 배포판이 원래 안 떴다.** 빌드한 앱을 브라우저로 열자 첫 화면에서 `FileNotFoundError: plotly\package_data\
+templates\plotly_dark.json`. 트리밍이 plotly `package_data`를 통째로 지웠는데 테마 토글이 그 안의 템플릿 JSON을 읽는다(라이트도).
+7/31 재작성 이후 넉 달 동안 verify가 통과시켰다 — 서버를 띄워 "/"를 받는 것은 정적 페이지라 스크립트가 한 번도 안 돌았다.
+→ `templates/`는 남기고, verify에 AppTest로 10페이지 + 테마 전환을 실제로 실행(`_verify_pages`). 옛 빌드에 돌려 그 오류로 실패하는 것 확인.
+**E2E에서 나온 것**: 파일 대화상자 `File=` 미리 채우기가 pywin32에서 실행마다 다르게 찼다('noah_data' / 빈칸 / 'k you.') → 뺐다.
+'못 찾음' 안내가 메시지 상자 폭(~350px)에서 단어 중간에 접혀 줄을 짧게.
+**남은 것**: 실제 동료 PC(공유 폴더를 바로가기로 추가한 OneDrive)에서는 아직 안 돌려 봤다 — 가짜 OneDrive 구조로 대신했다.
+빌드 버전이 `+d3f6bf2.dirty` — 커밋 뒤 다시 빌드하면 깨끗한 버전으로 나간다.
+
 # 메뉴 5번(OC)에 Model code 표시 → SO_해외 열 이름 변경으로 빠진 모델 번호 복구 (2026-11-30) — 완료 (커밋·배포 zip 재빌드는 안 함)
 
 사용자 요청: "CLI 5번 메뉴에서 Model code도 표시해줘." 조사해 보니 SO_해외 모델 번호 열이 **11/17에 `Model number` →

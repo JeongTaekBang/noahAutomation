@@ -14,12 +14,16 @@ Usage:
       └── app/
           ├── NOAH 대시보드.vbs   ← 평소 실행 (콘솔 없음)
           ├── NOAH 대시보드.bat   ← 문제 진단용 (콘솔 표시)
-          ├── 설정.bat            ← noah_config.ini 열기 (DB 경로 지정)
+          ├── 설정.bat            ← 데이터 파일(noah_data.db) 다시 지정 — 파일 대화상자
           ├── 제거.bat
           ├── BUILD_INFO.txt
-          ├── _run_dashboard.py   ← 빈 포트 찾기 → streamlit 기동 → 브라우저 열기
+          ├── _run_dashboard.py   ← 데이터 파일 확인(없으면 OneDrive에서 찾기) → streamlit → 브라우저
           ├── dashboard.py, po_generator/, sql/
           └── python/             ← CPython 3.11 + streamlit/plotly/pandas
+
+데이터 파일은 첫 실행에 기동기가 OneDrive를 뒤져 찾고 [예] 한 번으로 확정한다(noah_config.ini에
+기록). 기동기는 문자열로 찍어 내지 않고 실제 파일(`dashboard_dist/_run_dashboard.py`)로 두어
+테스트가 흐름을 직접 부른다 (`tests/test_dashboard_launcher.py`).
 
 런타임 내려받기·핀 3자 대조·트리밍·zip 만들기는 문서생성기 배포판과 똑같아서
 `build_common.py`(프로젝트 루트)가 갖고 있다. 여기 있는 것은 대시보드만의 것이다.
@@ -91,6 +95,9 @@ APP_FILES = ("dashboard.py",)
 #   거기에 pandas만 더 의존한다 (openpyxl·xlwings가 딸려오지 않는다 — po_generator/__init__.py
 #   주석 참조, tests/test_dashboard_dist.py가 감시).
 APP_DIRS = ("po_generator",)
+# 이 폴더(dashboard_dist/)에서 앱 폴더로 그대로 가는 것 — 배포판에서만 쓰는 기동기.
+#   데이터 파일 탐색은 po_generator/onedrive.py (문서생성기와 같은 규칙)
+DIST_FILES = ("_run_dashboard.py",)
 
 # 배포에서 반드시 빼야 하는 것
 #   user_settings.py — 빌드한 사람의 OneDrive 경로가 박혀 있다. 이게 들어가면
@@ -108,8 +115,12 @@ SHORTCUT_NAME = "NOAH 대시보드.lnk"
 #   substrait/acero/gandiva는 어느 경로에서도 로드되지 않는다.
 #   → arrow.dll · arrow_compute.dll · arrow_python.dll · lib/_compute .pyd 는 남긴다.
 # plotly (58MB) — dashboard.py는 st.plotly_chart만 쓴다 (write_html·plotly.offline 0건).
-#   package_data의 plotly.min.js는 오프라인 HTML 출력용이고, 브라우저 렌더링은
-#   streamlit이 자기 번들로 한다. labextension은 JupyterLab 확장이라 무관.
+#   package_data의 plotly.min.js는 오프라인 HTML 출력용, widgetbundle.js는 Jupyter 위젯용이고,
+#   브라우저 렌더링은 streamlit이 자기 번들로 한다. labextension은 JupyterLab 확장이라 무관.
+#   **package_data/templates는 남긴다** — 테마 토글의 `pio.templates.default = "plotly"`/
+#   `"plotly_dark"`가 그 JSON을 읽는다. package_data를 폴더째 지웠던 판(2026-07-31~11-30)은
+#   첫 화면부터 FileNotFoundError로 죽었는데, verify가 스크립트를 실행하지 않아 몰랐다
+#   → verify가 AppTest로 페이지를 실제로 돌린다 (_verify_pages).
 # pydeck (14MB) — st.map/st.pydeck_chart를 안 쓴다. nbextension은 Jupyter 자산.
 # tkinter/tcl — 대시보드는 GUI 창을 만들지 않는다 (안내 대화상자는 ctypes MessageBoxW).
 TRIM_GLOBS = (
@@ -133,6 +144,9 @@ TRIM_GLOBS = (
     "Lib/site-packages/pyarrow/_acero*.pyd",
     "Lib/site-packages/pyarrow/_parquet*.pyd",
     "Lib/site-packages/pyarrow/_gandiva*.pyd",
+    # plotly — 오프라인 HTML·Jupyter 위젯 번들 (templates/는 남긴다 — 위 주석)
+    "Lib/site-packages/plotly/package_data/plotly.min.js",
+    "Lib/site-packages/plotly/package_data/widgetbundle.js",
     # tkinter 확장 모듈 / Tcl-Tk DLL
     "_tkinter.pyd",
     "DLLs/_tkinter.pyd",
@@ -162,9 +176,9 @@ TRIM_DIRS = (
     "Lib/site-packages/pyarrow/include",
     "Lib/site-packages/pyarrow/src",
     "Lib/site-packages/pyarrow/parquet",
-    # plotly / pydeck — Jupyter 자산과 오프라인 HTML용 번들
+    # plotly / pydeck — Jupyter 자산과 px.data 예제 데이터
     "Lib/site-packages/plotly/labextension",
-    "Lib/site-packages/plotly/package_data",
+    "Lib/site-packages/plotly/package_data/datasets",
     "Lib/site-packages/pydeck/nbextension",
 )
 # 유지하는 것:
@@ -181,6 +195,8 @@ def copy_app() -> None:
     step("앱 파일 복사")
     for name in APP_FILES:
         shutil.copy2(PROJECT_ROOT / name, APP_DIR / name)
+    for name in DIST_FILES:
+        shutil.copy2(HERE / name, APP_DIR / name)
     for name in APP_DIRS:
         shutil.copytree(
             PROJECT_ROOT / name, APP_DIR / name,
@@ -198,7 +214,7 @@ def copy_app() -> None:
         raise RuntimeError(f"배포에 들어가면 안 되는 파일이 포함됨: {leaked}")
 
     sql_count = len(list((APP_DIR / "sql").glob("*.sql")))
-    print(f"  dashboard.py + po_generator/ + sql/ ({sql_count}개)")
+    print(f"  dashboard.py + {', '.join(DIST_FILES)} + po_generator/ + sql/ ({sql_count}개)")
 
 
 def create_launchers(version: str) -> None:
@@ -250,98 +266,6 @@ if __name__ == "__main__":
     create() if sys.argv[1] == "create" else remove()
 ''')
 
-    # 대시보드 기동기.
-    #
-    # 포트를 8501로 박지 않는 이유: 이미 쓰고 있으면 streamlit이 그냥 실패한다.
-    #   빈 포트를 OS에게 받아서(bind 0) 넘긴다.
-    # 127.0.0.1에만 바인딩하는 이유: 회사 PC는 관리자 권한이 없어 방화벽 인바운드
-    #   규칙을 못 만든다(실측: Access is denied). 0.0.0.0에 열면 승인할 수 없는
-    #   방화벽 프롬프트만 뜨고 외부 접속은 어차피 안 된다. 내 PC 전용임을 분명히 한다.
-    # 대화상자를 ctypes MessageBoxW로 띄우는 이유: tkinter를 트리밍했고(대시보드는
-    #   GUI 창이 없다), pythonw로 도는 프로세스는 print가 아무 데도 안 보인다.
-    write_text(APP_DIR / "_run_dashboard.py", '''"""NOAH 대시보드 기동 — 빈 포트 확보 → streamlit → 브라우저
-
-콘솔 없이(pythonw) 도는 경로라 사용자에게 보일 말은 MessageBoxW로 띄운다.
-"""
-from __future__ import annotations
-
-import ctypes
-import socket
-import subprocess
-import sys
-import time
-import urllib.error
-import urllib.request
-import webbrowser
-from pathlib import Path
-
-APP_DIR = Path(__file__).resolve().parent
-PYTHONW = APP_DIR / "python" / "pythonw.exe"
-
-
-def alert(text: str, title: str = "NOAH 대시보드") -> None:
-    ctypes.windll.user32.MessageBoxW(0, text, title, 0x10)  # MB_ICONERROR
-
-
-def free_port() -> int:
-    """OS에게 빈 포트를 받아 즉시 반납 — streamlit이 그 번호로 다시 연다"""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-def main() -> int:
-    sys.path.insert(0, str(APP_DIR))
-    from po_generator.config import DB_FILE
-
-    if not Path(DB_FILE).exists():
-        alert(
-            "데이터 파일(noah_data.db)을 찾지 못했습니다.\\n\\n"
-            f"찾은 위치:\\n{DB_FILE}\\n\\n"
-            "OneDrive 동기화가 끝났는지 확인하시고, 위치가 다르다면\\n"
-            "설치 폴더의 [설정.bat] 으로 경로를 지정하세요."
-        )
-        return 1
-
-    port = free_port()
-    proc = subprocess.Popen(
-        [str(PYTHONW), "-m", "streamlit", "run", "dashboard.py",
-         "--server.port", str(port),
-         "--server.address", "127.0.0.1",
-         "--server.headless", "true",
-         "--browser.gatherUsageStats", "false"],
-        cwd=str(APP_DIR),
-    )
-
-    url = f"http://127.0.0.1:{port}"
-    for _ in range(120):  # 최대 60초
-        if proc.poll() is not None:
-            alert("대시보드를 시작하지 못했습니다.\\n\\n"
-                  "설치 폴더의 [NOAH 대시보드.bat] 을 실행하면\\n"
-                  "검은 창에 오류 내용이 표시됩니다.")
-            return 1
-        try:
-            with urllib.request.urlopen(f"{url}/_stcore/health", timeout=1):
-                break
-        except (urllib.error.URLError, OSError):
-            time.sleep(0.5)
-    else:
-        proc.terminate()
-        alert("대시보드가 60초 안에 응답하지 않았습니다.")
-        return 1
-
-    webbrowser.open(url)
-    try:
-        proc.wait()
-    except KeyboardInterrupt:
-        proc.terminate()
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
-''')
-
     # 평소 실행 — pythonw로 콘솔 없이
     write_text(APP_DIR / "NOAH 대시보드.vbs", '''Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
@@ -361,17 +285,13 @@ echo 창이 닫히면 위 메시지를 확인하세요.
 pause
 ''')
 
-    # DB 경로 지정 — 없으면 만들어서 연다 (빈 메모장이 뜨는 것보다 낫다)
+    # 데이터 파일 다시 지정 — 파일 대화상자로 noah_data.db를 고른다 (기동기 --setup).
+    # 예전에는 메모장으로 ini를 열어 경로를 손으로 적게 했다 — 긴 OneDrive 경로를 틀리게
+    # 적어도 알 길이 없었다. 지금은 고른 파일을 검사하고 나서 기록한다.
+    # pythonw를 start로 띄우고 바로 끝낸다 — 대화상자 뒤에 검은 창이 남지 않게.
     write_text(APP_DIR / "설정.bat", '''@echo off
-chcp 65001 >nul
 cd /d "%~dp0"
-if not exist noah_config.ini (
-    echo [paths]> noah_config.ini
-    echo ; noah_data.db 가 들어 있는 폴더 경로를 적으세요.>> noah_config.ini
-    echo ; 예: data_folder = C:\\Users\\홍길동\\OneDrive - Rotork plc\\...\\NOAH ACTUATION>> noah_config.ini
-    echo data_folder = >> noah_config.ini
-)
-notepad noah_config.ini
+start "" "python\\pythonw.exe" "_run_dashboard.py" --setup
 ''')
 
     write_text(APP_DIR / "제거.bat", f'''@echo off
@@ -457,12 +377,18 @@ pause
   3. 아이콘을 실행하면 기본 브라우저에 대시보드가 열립니다.
 
 [준비물]
-  noah_data.db 가 OneDrive로 "동기화된" 상태여야 합니다.
-  담당자가 공유한 NOAH ACTUATION 폴더를 [내 파일에 바로가기 추가]로 받아
-  동기화가 끝나면 준비 완료입니다.
+  담당자가 공유한 NOAH ACTUATION 폴더를 내 OneDrive에 추가해 두세요.
+    공유 메일의 링크(또는 OneDrive 웹 → [공유됨])로 폴더를 열고
+    [내 파일에 바로가기 추가]를 누르면 됩니다.
 
-  ※ 파일을 못 찾는다는 안내가 뜨면 설치 폴더의 "설정.bat" 을 실행해
-     noah_data.db 가 들어 있는 폴더 경로를 적어 주세요.
+[처음 실행할 때]
+  대시보드가 OneDrive에서 데이터 파일(noah_data.db)을 스스로 찾아
+  "데이터 파일을 찾았습니다" 창을 띄웁니다. 경로를 확인하고 [예]를 누르세요.
+  다음부터는 묻지 않고 바로 열립니다.
+
+  ※ 못 찾았다는 창이 뜨면 [확인]을 눌러 noah_data.db 파일을 직접 고르세요.
+  ※ 다른 파일로 바꾸려면 설치 폴더의 "설정.bat" 을 실행하세요.
+     (공유 폴더가 옮겨져 파일이 사라지면 다음 실행 때 자동으로 다시 찾습니다)
 
 [데이터는 언제 갱신되나요]
   담당자가 갱신하면 OneDrive가 각자 PC로 내려보냅니다.
@@ -481,7 +407,7 @@ pause
 
 [업데이트]
   새 zip을 받아 "설치.bat" 을 다시 실행하면 됩니다.
-  지정해 둔 DB 경로(noah_config.ini)는 그대로 유지됩니다.
+  지정해 둔 데이터 파일 위치(noah_config.ini)는 그대로 유지됩니다.
 
 [제거]
   설치 폴더(%LOCALAPPDATA%\\{INSTALL_DIR_NAME})의 "제거.bat" 을 실행하세요.
@@ -521,13 +447,97 @@ def verify() -> None:
     if result.returncode != 0:
         raise RuntimeError("런타임 검증 실패 — 트리밍이 과했는지 확인하세요.")
 
-    # 진짜 검증: streamlit을 실제로 띄워 dashboard.py를 **실제 데이터로** 실행시킨다.
-    # import만으로는 "서버가 뜨는가 / 쿼리가 도는가"를 못 본다.
-    print("  [검증] streamlit 기동 + dashboard.py 실행 (~40초)...")
-    with _verify_data_config() as note:
+    # 진짜 검증: dashboard.py를 **실제 데이터로** 페이지마다 실행하고, 서버도 실제로 띄운다.
+    # import만으로는 "쿼리가 도는가 / 서버가 뜨는가"를 못 본다.
+    print("  [검증] 기동기 + 페이지 실행(AppTest) + streamlit 기동 (~1분)...")
+    with _verify_data_config() as (note, has_db):
         if note:
             print(f"  {note}")
+        _verify_launcher(has_db)
+        _verify_pages(has_db)
         _verify_serves()
+
+
+# dashboard.py를 실제로 실행한다 — 페이지마다, 그리고 테마 전환까지 (AppTest = 브라우저 없는 세션).
+# 서버를 띄워 "/"를 받는 것만으로는 스크립트가 돌지 않는다 — 정적 index.html이 올 뿐이고 스크립트는
+# 브라우저가 웹소켓으로 붙어야 돈다. 그 검증만 있던 넉 달(2026-07-31~11-30) 동안 배포판은 첫 화면부터
+# 죽어 있었다(트리밍이 plotly 테마 JSON까지 지웠다).
+# 로더 실패는 예외가 아니라 '일부 데이터 로드 실패' 경고 배너로 뜨므로 그것도 실패로 친다.
+PAGE_PROBE = """\
+from pathlib import Path
+from streamlit.testing.v1 import AppTest
+
+def problems(at):
+    out = [f"예외 {e.message}" for e in at.exception]
+    out += [f"로드 실패 {w.value}" for w in at.warning
+            if str(w.value).startswith("일부 데이터 로드 실패")]
+    return out
+
+def page_radio(at):
+    return next(r for r in at.sidebar.radio if r.label == "페이지")
+
+at = AppTest.from_file(str(Path("dashboard.py").resolve()), default_timeout=300)
+at.run()
+failed = [f"[첫 화면] {p}" for p in problems(at)]
+if not failed:
+    pages = list(page_radio(at).options)
+    for page in pages:
+        page_radio(at).set_value(page).run()
+        failed += [f"[{page}] {p}" for p in problems(at)]
+    at.toggle(key="theme_toggle").set_value(True).run()
+    failed += [f"[테마 전환] {p}" for p in problems(at)]
+if failed:
+    raise SystemExit("\\n      ".join(["dashboard.py 실행 실패:", *failed]))
+print(f"  OK  페이지 {len(pages)}개 + 테마 전환 — 예외·로드 실패 없음")
+"""
+
+
+def _verify_pages(has_db: bool) -> None:
+    """dashboard.py를 페이지마다 실행 — 트리밍이 지연 로딩되는 파일을 지웠는지 여기서 드러난다"""
+    if not has_db:
+        # DB가 없으면 dashboard.py는 '데이터베이스 파일이 없습니다'만 그리고 끝난다 — 통과가 의미 없다
+        print("  [주의] DB 사본이 없어 페이지 실행을 건너뜁니다 — 배포 전에 DB가 있는 PC에서 빌드하세요")
+        return
+    result = subprocess.run(
+        [str(PYTHON_DIR / "python.exe"), "-B", "-c", PAGE_PROBE],
+        cwd=str(APP_DIR),
+        env=verify_env(),
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if result.returncode != 0:
+        tail = "\n      ".join((result.stderr or result.stdout).strip().splitlines()[-15:])
+        raise RuntimeError(f"dashboard.py 페이지 실행 실패 — 받는 사람 화면이 이렇게 죽습니다:\n      {tail}")
+    print(result.stdout.rstrip())
+
+
+def _verify_launcher(has_db: bool) -> None:
+    """기동기가 트리밍된 런타임에서 도는가 — 파일 대화상자 모듈 + 데이터 파일 판정
+
+    대화상자는 띄울 수 없으니(빌드가 멈춘다) 쓰는 모듈이 남아 있는지만 본다. pywin32의
+    `pythonwin/`은 잘라냈다 — win32gui가 거기로 옮겨 가면 '설정.bat'이 받는 사람 PC에서만 죽는다.
+    OneDrive 탐색 건수는 빌드한 PC 기준이라 참고로만 찍는다.
+    """
+    check_db = (
+        "problem = launcher.db_problem(Path(DB_FILE))\n"
+        "assert problem is None, problem\n" if has_db else ""
+    )
+    result = subprocess.run(
+        [str(PYTHON_DIR / "python.exe"), "-B", "-c",
+         "from pathlib import Path\n"
+         "import pywintypes, win32con, win32gui\n"
+         "assert callable(win32gui.GetOpenFileNameW)\n"
+         "import _run_dashboard as launcher\n"
+         "from po_generator.config import DB_FILE\n"
+         f"{check_db}"
+         "found = launcher.find_candidates()\n"
+         "print('  OK  기동기 — 파일 대화상자 모듈 · 데이터 파일 판정 | OneDrive 탐색', len(found), '개')\n"],
+        cwd=str(APP_DIR),
+        env=verify_env(),
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    print(result.stdout.rstrip() or result.stderr.rstrip())
+    if result.returncode != 0:
+        raise RuntimeError("기동기 검증 실패 — 설정.bat·첫 실행 탐색이 받는 사람 PC에서 죽습니다.")
 
 
 @contextlib.contextmanager
@@ -538,27 +548,35 @@ def _verify_data_config():
     실행한다. 빌드가 운영 DB에 쓰기를 하는 일은 없어야 한다.
     ini를 지우는 이유: 빌드한 사람의 경로가 배포 zip에 실려 나가면, 받는 사람이
     남의 PC 경로를 바라본다 (user_settings.py를 EXCLUDE하는 것과 같은 이유).
+    ini가 없어야 받는 사람의 첫 실행에 기동기가 OneDrive를 찾는다.
+
+    Yields:
+        (안내 문구, 실제 DB 사본을 가리키는지)
     """
     ini = APP_DIR / "noah_config.ini"
     data_dir = BUILD_ROOT / "_verify_data"
-    note = ""
     try:
         from po_generator.config import DB_FILE as real_db
         if Path(real_db).exists():
             data_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(real_db, data_dir / "noah_data.db")
             write_text(ini, f"[paths]\ndata_folder = {data_dir}\n")
-            note = f"실제 DB 사본으로 검증 ({Path(real_db).stat().st_size / 1024 / 1024:.0f} MB)"
+            yield (f"실제 DB 사본으로 검증 ({Path(real_db).stat().st_size / 1024 / 1024:.0f} MB)",
+                   True)
         else:
-            note = "[주의] noah_data.db가 없어 빈 DB로 검증합니다 — 쿼리 경로는 미검증"
-        yield note
+            yield ("[주의] noah_data.db가 없어 빈 DB로 검증합니다 — 쿼리 경로는 미검증", False)
     finally:
         ini.unlink(missing_ok=True)
         shutil.rmtree(data_dir, ignore_errors=True)
 
 
 def _verify_serves() -> None:
-    """streamlit을 띄워 health와 스크립트 실행을 확인하고 반드시 종료시킨다"""
+    """streamlit 서버가 실제로 뜨는가 — health와 페이지 응답을 확인하고 반드시 종료시킨다
+
+    **스크립트 실행은 여기서 증명되지 않는다** — 브라우저 없이 받는 "/"는 정적 페이지다.
+    dashboard.py 실행은 _verify_pages(AppTest)가 본다. 여기는 AppTest가 건너뛰는 서버 쪽
+    (포트 바인딩·tornado·프런트엔드 정적 파일)을 본다.
+    """
     import socket
     import time
     import urllib.error
@@ -593,12 +611,11 @@ def _verify_serves() -> None:
         if not healthy:
             raise RuntimeError("streamlit 서버가 응답하지 않습니다 — 위 로그를 확인하세요.")
 
-        # health는 스크립트 오류와 무관하게 200이다. dashboard.py가 실제로 돌았는지는
-        # 페이지를 한 번 받아 보고, 서버 로그에 Traceback이 찍혔는지로 판정한다.
+        # 정적 페이지가 오는지(프런트엔드 번들 트리밍 사고)와, 서버 로그의 Traceback(서버 쪽 예외)만 본다
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as resp:
             if resp.status != 200:
                 raise RuntimeError(f"대시보드 페이지 응답 {resp.status}")
-        time.sleep(3)  # 스크립트 실행이 로그에 남을 시간
+        time.sleep(3)
         print(f"  OK  포트 {port} health 200 + 페이지 200")
     finally:
         proc.terminate()
