@@ -125,6 +125,36 @@ def _prev_period(period: str) -> str:
     return f"{year:04d}-{month - 1:02d}"
 
 
+def _missing_os_name_lines(conn: sqlite3.Connection, period: str) -> list[tuple]:
+    """마감에 들어갈 SO 라인 중 OS name이 빈 것 — (구분, SO_ID, Line item, Item name)
+
+    OS name은 `ob_snapshot`의 키(NOT NULL)라 빈 채로 마감하면 SQL 오류(`NOT NULL constraint
+    failed`)로 죽는데, 그 메시지로는 어느 주문인지 알 수 없다 (2026-12-02 실측: 11월 마감이
+    `SOO-2026-0348` 두 라인 때문에 막혔다). 'UNKNOWN'으로 메워 마감하지도 않는다 — 나중에
+    채우면 키가 옮겨가 다음 달에 가짜 Variance(이 키 −, 새 키 +)가 생긴다.
+    범위는 `so_combined`(취소·보류 제외)에서 마감월까지 등록한 라인 — 마감이 읽는 범위 그대로다.
+    """
+    return conn.execute(_ORDER_BOOK_BASE_SQL + """
+        SELECT 구분, SO_ID, [Line item], [Item name]
+        FROM so_combined
+        WHERE Period <= ? AND ([OS name] IS NULL OR TRIM([OS name]) = '')
+        ORDER BY 구분, SO_ID, [Line item]
+    """, (period,)).fetchall()
+
+
+def _missing_os_name_message(rows: list[tuple], limit: int = 20) -> str:
+    lines = [f"OS name이 빈 SO 라인 {len(rows)}건 — Order Book 키라 마감할 수 없습니다.",
+             "엑셀에서 OS name을 채우고 DB Sync 후 다시 마감하세요:"]
+    for market, so_id, line, item in rows[:limit]:
+        item = str(item or '')
+        if len(item) > 40:
+            item = item[:40] + '…'
+        lines.append(f"    SO_{market} {so_id} L{line}  {item}")
+    if len(rows) > limit:
+        lines.append(f"    … 외 {len(rows) - limit}건")
+    return "\n".join(lines)
+
+
 @dataclass
 class SnapshotResult:
     """스냅샷 결과"""
@@ -177,6 +207,11 @@ class SnapshotEngine:
                         f"순차 마감 필요: 마지막 마감='{last_closed}', "
                         f"다음 마감 가능='{expected_next}'"
                     )
+
+            # OS name은 스냅샷 키다 — 빈 SO 라인이 있으면 마감하지 않는다
+            missing = _missing_os_name_lines(conn, period)
+            if missing:
+                return SnapshotResult(period, False, _missing_os_name_message(missing))
 
             now_iso = datetime.now().isoformat()
 

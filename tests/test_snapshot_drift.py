@@ -321,6 +321,52 @@ class TestMatchesNextClose:
 
 
 # ═══════════════════════════════════════════════════════════════
+# 마감 관문 — OS name은 스냅샷 키라 빈 SO 라인이 있으면 마감하지 않는다
+# ═══════════════════════════════════════════════════════════════
+def so_exp(so_id, line, amount, period=JAN, **kw):
+    """해외 SO 라인 — 금액은 `Sales amount KRW`"""
+    row = so(so_id, line, amount, period, **kw)
+    row['Sales amount KRW'] = row.pop('Sales amount')
+    return row
+
+
+class TestCloseGate:
+
+    def test_blank_os_name_stops_the_close_and_names_the_lines(self, tmp_path):
+        """실측(2026-12-02): 11월 마감이 `NOT NULL constraint failed: ob_snapshot.OS name`로 죽었다 —
+        어느 주문인지 메시지에 없었다 (SOO-2026-0348 L1·L2)"""
+        ledger = Ledger(tmp_path,
+                        so_dom=[so('SOD-1', 1, 1000), so('SOD-2', 3, 500, **{'OS name': '  '})],
+                        so_exp=[so_exp('SOO-1', 2, 900, **{'OS name': None, 'Item name': 'SA005 Actuator'})])
+        result = ledger.engine.take_snapshot(JAN)
+
+        assert not result.success
+        assert 'NOT NULL' not in result.message
+        assert 'SO_국내 SOD-2 L3' in result.message
+        assert 'SO_해외 SOO-1 L2  SA005 Actuator' in result.message
+        assert 'SOD-1' not in result.message
+        assert ledger.query('SELECT COUNT(*) FROM ob_snapshot_meta') == [(0,)], '마감 기록이 남으면 안 된다'
+
+    def test_lines_outside_the_close_do_not_block(self, tmp_path):
+        """취소·보류 라인과 마감월 뒤에 등록한 라인은 마감에 안 들어간다 — 막을 이유가 없다"""
+        ledger = Ledger(tmp_path, so_dom=[
+            so('SOD-1', 1, 1000),
+            so('SOD-2', 1, 500, Status='Cancelled', **{'OS name': None}),
+            so('SOD-3', 1, 500, Status='Hold', **{'OS name': None}),
+            so('SOD-4', 1, 500, period=FEB, **{'OS name': None}),
+        ])
+        ledger.close_period(JAN)
+        assert ledger.query('SELECT SO_ID FROM ob_snapshot') == [('SOD-1',)]
+
+    def test_long_list_is_cut(self, tmp_path):
+        ledger = Ledger(tmp_path, so_dom=[so(f'SOD-{i:02d}', 1, 100, **{'OS name': None})
+                                          for i in range(25)])
+        message = ledger.engine.take_snapshot(JAN).message
+        assert '25건' in message and '외 5건' in message
+        assert 'SOD-19' in message and 'SOD-20' not in message
+
+
+# ═══════════════════════════════════════════════════════════════
 # 대시보드 로더
 # ═══════════════════════════════════════════════════════════════
 class TestDashboardLoader:
